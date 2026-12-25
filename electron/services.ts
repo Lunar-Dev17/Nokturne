@@ -1,44 +1,24 @@
-import {
-  app,
-  BrowserWindow,
-  clipboard,
-  desktopCapturer,
-  dialog,
-  ipcMain,
-  nativeImage,
-  Notification,
-  screen,
-  shell,
-} from 'electron';
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, ipcMain, nativeImage, Notification, screen, shell, } from 'electron';
 import { execFile } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import Store from 'electron-store';
 import si from 'systeminformation';
-import {
-  FunctionCallingConfigMode,
-  GoogleGenAI,
-  Type,
-  type FunctionDeclaration,
-} from '@google/genai';
-
+import { FunctionCallingConfigMode, GoogleGenAI, Type, type FunctionDeclaration, } from '@google/genai';
 export interface ClipboardItem {
   id: string;
   text: string;
   timestamp: number;
   pinned?: boolean;
 }
-
 export type PowerModeLabel = 'Power Saver' | 'Balanced' | 'Best Performance';
-
 export interface PowerStatus {
   hasBattery: boolean;
   percent: number;
   charging: boolean;
   powerMode: PowerModeLabel;
 }
-
 export interface QuickTogglesState {
   wifi: boolean;
   wifiSsid?: string;
@@ -46,7 +26,6 @@ export interface QuickTogglesState {
   nightLight: boolean;
   focus: boolean;
 }
-
 export interface SystemStats {
   cpu: number;
   gpu: number;
@@ -59,20 +38,17 @@ export interface SystemStats {
   ramLabel: string;
   diskLabel: string;
 }
-
 export interface PinnedApp {
   id: string;
   name: string;
   target: string;
 }
-
 export interface AutostartItem {
   id: string;
   name: string;
   path: string;
   enabled: boolean;
 }
-
 export interface TodoItem {
   id: string;
   text: string;
@@ -80,7 +56,6 @@ export interface TodoItem {
   dueTime?: string;
   notified?: boolean;
 }
-
 export interface ThemeTokens {
   bg: string;
   surface: string;
@@ -90,13 +65,11 @@ export interface ThemeTokens {
   textMuted: string;
   radius: number;
 }
-
 export interface CustomTheme {
   id: string;
   name: string;
   tokens: ThemeTokens;
 }
-
 export interface AppSettings {
   geminiApiKey: string;
   geminiModel: string;
@@ -117,7 +90,6 @@ export interface AppSettings {
     appearance: string;
   };
 }
-
 export interface ShelfFile {
   id: string;
   name: string;
@@ -125,7 +97,6 @@ export interface ShelfFile {
   iconDataUrl?: string | null;
   previewText?: string | null;
 }
-
 interface StoreSchema {
   clipboardHistory: ClipboardItem[];
   pinnedApps: PinnedApp[];
@@ -137,7 +108,6 @@ interface StoreSchema {
   tasks: TodoItem[];
   shelfFiles: ShelfFile[];
 }
-
 const DEFAULT_APPS: PinnedApp[] = [
   { id: 'whatsapp', name: 'WhatsApp', target: 'whatsapp.exe' },
   { id: 'discord', name: 'Discord', target: 'discord.exe' },
@@ -148,7 +118,6 @@ const DEFAULT_APPS: PinnedApp[] = [
   { id: 'terminal', name: 'Terminal', target: 'wt.exe' },
   { id: 'explorer', name: 'Explorer', target: 'explorer.exe' },
 ];
-
 const DEFAULT_AUTOSTART: AutostartItem[] = [
   { id: '1', name: 'Lunar', path: process.execPath, enabled: false },
   { id: '2', name: 'Spotify', path: 'spotify.exe', enabled: true },
@@ -156,7 +125,6 @@ const DEFAULT_AUTOSTART: AutostartItem[] = [
   { id: '4', name: 'PowerToys', path: 'C:\\Program Files\\PowerToys\\PowerToys.exe', enabled: true },
   { id: '5', name: 'Steam', path: 'C:\\Program Files (x86)\\Steam\\steam.exe', enabled: false },
 ];
-
 const DEFAULT_SETTINGS: AppSettings = {
   geminiApiKey: '',
   geminiModel: 'gemini-2.5-flash',
@@ -177,13 +145,11 @@ const DEFAULT_SETTINGS: AppSettings = {
     appearance: 'Pick one',
   },
 };
-
 const DEFAULT_TASKS: TodoItem[] = [
   { id: '1', text: 'Review Lunar Control Centre UI', completed: true },
   { id: '2', text: 'Test Dynamic Island click-through', completed: false },
   { id: '3', text: 'Prepare Gemini BYOK integration', completed: false },
 ];
-
 const STORE_DEFAULTS: StoreSchema = {
   clipboardHistory: [],
   pinnedApps: DEFAULT_APPS,
@@ -195,16 +161,15 @@ const STORE_DEFAULTS: StoreSchema = {
   tasks: DEFAULT_TASKS,
   shelfFiles: [],
 };
-
 function createSafeStore(): Store<StoreSchema> {
-  const deserialize = (raw: string) =>
-    JSON.parse(raw.replace(/^\uFEFF/, '')) as StoreSchema;
+  const deserialize = (raw: string) => JSON.parse(raw.replace(/^\uFEFF/, '')) as StoreSchema;
   try {
     return new Store<StoreSchema>({
       defaults: STORE_DEFAULTS,
       deserialize,
     });
-  } catch {
+  }
+  catch {
     return new Store<StoreSchema>({
       defaults: STORE_DEFAULTS,
       clearInvalidConfig: true,
@@ -212,33 +177,25 @@ function createSafeStore(): Store<StoreSchema> {
     });
   }
 }
-
 const store = createSafeStore();
-
 export function getSelectedDisplayId(): number | null {
   return store.get('selectedDisplayId') ?? null;
 }
-
 export function setSelectedDisplayId(id: number): void {
   store.set('selectedDisplayId', id);
 }
-
 export function isAutoHideFullscreenEnabled(): boolean {
   return store.get('settings')?.autoHideFullscreen ?? true;
 }
-
 export function getCircleHotkey(): string {
   return store.get('settings')?.circleHotkey || 'CommandOrControl+Shift+A';
 }
-
 export function getVoiceHotkey(): string {
   return store.get('settings')?.voiceHotkey || 'CommandOrControl+Shift+Space';
 }
-
 export function getClipboardHotkey(): string {
   return store.get('settings')?.clipboardHotkey || 'CommandOrControl+Shift+V';
 }
-
 export async function captureScreenRegion(bounds: {
   x: number;
   y: number;
@@ -250,39 +207,36 @@ export async function captureScreenRegion(bounds: {
     const scale = primary.scaleFactor || 1;
     const targetWidth = Math.max(1, Math.round(primary.size.width * scale));
     const targetHeight = Math.max(1, Math.round(primary.size.height * scale));
-
     const sources = await desktopCapturer.getSources({
       types: ['screen'],
       thumbnailSize: { width: targetWidth, height: targetHeight },
     });
-
     const source = sources[0];
-    if (!source || source.thumbnail.isEmpty()) return null;
-
+    if (!source || source.thumbnail.isEmpty())
+      return null;
     const cropRect = {
       x: Math.max(0, Math.round(bounds.x * scale)),
       y: Math.max(0, Math.round(bounds.y * scale)),
       width: Math.max(1, Math.round(bounds.width * scale)),
       height: Math.max(1, Math.round(bounds.height * scale)),
     };
-
     const cropped = source.thumbnail.crop(cropRect);
     return cropped.toDataURL();
-  } catch {
+  }
+  catch {
     return null;
   }
 }
-
 export function resolveWindowsAppPath(target: string): string | null {
-  if (!target || /^https?:\/\//i.test(target)) return null;
-  if (fs.existsSync(target)) return target;
-
+  if (!target || /^https?:\/\//i.test(target))
+    return null;
+  if (fs.existsSync(target))
+    return target;
   const localAppData = process.env.LOCALAPPDATA || '';
   const appData = process.env.APPDATA || '';
   const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
   const programFilesX86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
   const winDir = process.env.SystemRoot || 'C:\\Windows';
-
   const candidates: Record<string, string[]> = {
     'chrome.exe': [
       path.join(programFiles, 'Google', 'Chrome', 'Application', 'chrome.exe'),
@@ -305,19 +259,17 @@ export function resolveWindowsAppPath(target: string): string | null {
     'notepad.exe': [path.join(winDir, 'System32', 'notepad.exe')],
     'calc.exe': [path.join(winDir, 'System32', 'calc.exe')],
   };
-
   const key = target.toLowerCase();
   const list = candidates[key] || [
     path.join(winDir, 'System32', target),
     path.join(programFiles, target),
   ];
-
   for (const p of list) {
-    if (fs.existsSync(p)) return p;
+    if (fs.existsSync(p))
+      return p;
   }
   return null;
 }
-
 function applyWindowsWallpaper(imagePath: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const escaped = imagePath.replace(/'/g, "''");
@@ -332,18 +284,14 @@ public class Wallpaper {
 "@
 [Wallpaper]::SystemParametersInfoW(0x0014, 0, '${escaped}', 0x01 -bor 0x02) | Out-Null
 `;
-    execFile(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', ps],
-      { windowsHide: true, timeout: 8000 },
-      (err) => {
-        if (err) reject(err);
-        else resolve();
-      }
-    );
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 8000 }, (err) => {
+      if (err)
+        reject(err);
+      else
+        resolve();
+    });
   });
 }
-
 let lastStats: SystemStats = {
   cpu: 0,
   gpu: 0,
@@ -356,9 +304,7 @@ let lastStats: SystemStats = {
   ramLabel: 'RAM',
   diskLabel: 'Disk',
 };
-
 let prevCpuSnapshot = os.cpus().map((c) => ({ ...c.times }));
-
 function sampleCpuUsage(): number {
   const current = os.cpus();
   let idleDelta = 0;
@@ -372,178 +318,167 @@ function sampleCpuUsage(): number {
     totalDelta += Math.max(0, curTotal - prevTotal);
   }
   prevCpuSnapshot = current.map((c) => ({ ...c.times }));
-  if (totalDelta <= 0) return lastStats.cpu;
+  if (totalDelta <= 0)
+    return lastStats.cpu;
   return Math.min(100, Math.max(0, Math.round(((totalDelta - idleDelta) / totalDelta) * 100)));
 }
-
 let gpuPollSupported: 'nvidia' | 'counter' | 'unknown' = 'unknown';
-
-function sampleGpuUsage(): Promise<{ gpu: number; label: string }> {
+function sampleGpuUsage(): Promise<{
+  gpu: number;
+  label: string;
+}> {
   return new Promise((resolve) => {
     if (gpuPollSupported === 'counter') {
-      execFile(
-        'powershell.exe',
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          "try { $s = (Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage' -ErrorAction Stop).CounterSamples; $v = [math]::Min(100, [math]::Round(($s | Measure-Object -Property CookedValue -Sum).Sum)); Write-Output $v } catch { Write-Output 'NA' }",
-        ],
-        { windowsHide: true, timeout: 2200 },
-        (err, stdout) => {
-          const out = (stdout || '').trim();
-          const num = Number(out);
-          if (!err && out && out !== 'NA' && Number.isFinite(num)) {
-            resolve({ gpu: Math.min(100, Math.max(0, num)), label: '3D Engine' });
-          } else {
-            resolve({ gpu: 0, label: 'N/A' });
-          }
+      execFile('powershell.exe', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        "try { $s = (Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage' -ErrorAction Stop).CounterSamples; $v = [math]::Min(100, [math]::Round(($s | Measure-Object -Property CookedValue -Sum).Sum)); Write-Output $v } catch { Write-Output 'NA' }",
+      ], { windowsHide: true, timeout: 2200 }, (err, stdout) => {
+        const out = (stdout || '').trim();
+        const num = Number(out);
+        if (!err && out && out !== 'NA' && Number.isFinite(num)) {
+          resolve({ gpu: Math.min(100, Math.max(0, num)), label: '3D Engine' });
         }
-      );
+        else {
+          resolve({ gpu: 0, label: 'N/A' });
+        }
+      });
       return;
     }
-
-    execFile(
-      'nvidia-smi',
-      ['--query-gpu=utilization.gpu,temperature.gpu', '--format=csv,noheader,nounits'],
-      { windowsHide: true, timeout: 1500 },
-      (err, stdout) => {
-        if (!err && stdout) {
-          const parts = stdout.trim().split('\n')[0]?.split(',').map((s) => s.trim());
-          const util = Number(parts?.[0]);
-          const temp = Number(parts?.[1]);
-          if (Number.isFinite(util)) {
-            gpuPollSupported = 'nvidia';
-            resolve({
-              gpu: Math.min(100, Math.max(0, Math.round(util))),
-              label: Number.isFinite(temp) ? `${Math.round(temp)}°C` : 'NVIDIA',
-            });
-            return;
-          }
+    execFile('nvidia-smi', ['--query-gpu=utilization.gpu,temperature.gpu', '--format=csv,noheader,nounits'], { windowsHide: true, timeout: 1500 }, (err, stdout) => {
+      if (!err && stdout) {
+        const parts = stdout.trim().split('\n')[0]?.split(',').map((s) => s.trim());
+        const util = Number(parts?.[0]);
+        const temp = Number(parts?.[1]);
+        if (Number.isFinite(util)) {
+          gpuPollSupported = 'nvidia';
+          resolve({
+            gpu: Math.min(100, Math.max(0, Math.round(util))),
+            label: Number.isFinite(temp) ? `${Math.round(temp)}°C` : 'NVIDIA',
+          });
+          return;
         }
-        gpuPollSupported = 'counter';
-        execFile(
-          'powershell.exe',
-          [
-            '-NoProfile',
-            '-NonInteractive',
-            '-Command',
-            "try { $s = (Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage' -ErrorAction Stop).CounterSamples; $v = [math]::Min(100, [math]::Round(($s | Measure-Object -Property CookedValue -Sum).Sum)); Write-Output $v } catch { Write-Output 'NA' }",
-          ],
-          { windowsHide: true, timeout: 2200 },
-          (err2, stdout2) => {
-            const out2 = (stdout2 || '').trim();
-            const num2 = Number(out2);
-            if (!err2 && out2 && out2 !== 'NA' && Number.isFinite(num2)) {
-              resolve({ gpu: Math.min(100, Math.max(0, num2)), label: '3D Engine' });
-            } else {
-              resolve({ gpu: 0, label: 'N/A' });
-            }
-          }
-        );
       }
-    );
+      gpuPollSupported = 'counter';
+      execFile('powershell.exe', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        "try { $s = (Get-Counter '\\GPU Engine(*engtype_3D)\\Utilization Percentage' -ErrorAction Stop).CounterSamples; $v = [math]::Min(100, [math]::Round(($s | Measure-Object -Property CookedValue -Sum).Sum)); Write-Output $v } catch { Write-Output 'NA' }",
+      ], { windowsHide: true, timeout: 2200 }, (err2, stdout2) => {
+        const out2 = (stdout2 || '').trim();
+        const num2 = Number(out2);
+        if (!err2 && out2 && out2 !== 'NA' && Number.isFinite(num2)) {
+          resolve({ gpu: Math.min(100, Math.max(0, num2)), label: '3D Engine' });
+        }
+        else {
+          resolve({ gpu: 0, label: 'N/A' });
+        }
+      });
+    });
   });
 }
-
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(new Error('timeout')), ms);
-    promise.then(
-      (v) => {
-        clearTimeout(t);
-        resolve(v);
-      },
-      (e) => {
-        clearTimeout(t);
-        reject(e);
-      }
-    );
+    promise.then((v) => {
+      clearTimeout(t);
+      resolve(v);
+    }, (e) => {
+      clearTimeout(t);
+      reject(e);
+    });
   });
 }
-
-function sampleDiskFallback(): Promise<{ disk: number; diskLabel: string } | null> {
+function sampleDiskFallback(): Promise<{
+  disk: number;
+  diskLabel: string;
+} | null> {
   return new Promise((resolve) => {
-    execFile(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        "try { $d = Get-PSDrive -Name C -ErrorAction Stop; @{ used = $d.Used; free = $d.Free } | ConvertTo-Json -Compress } catch { '' }",
-      ],
-      { windowsHide: true, timeout: 2200 },
-      (err, stdout) => {
-        if (err || !stdout) return resolve(null);
-        try {
-          const parsed = JSON.parse(stdout.trim()) as { used?: number; free?: number };
-          const used = Number(parsed.used || 0);
-          const free = Number(parsed.free || 0);
-          const total = used + free;
-          if (total <= 0) return resolve(null);
-          const pct = Math.round((used / total) * 100);
-          const usedGb = Math.round(used / 1024 ** 3);
-          const totalGb = Math.round(total / 1024 ** 3);
-          resolve({ disk: pct, diskLabel: `${usedGb} / ${totalGb} GB` });
-        } catch {
-          resolve(null);
-        }
+    execFile('powershell.exe', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      "try { $d = Get-PSDrive -Name C -ErrorAction Stop; @{ used = $d.Used; free = $d.Free } | ConvertTo-Json -Compress } catch { '' }",
+    ], { windowsHide: true, timeout: 2200 }, (err, stdout) => {
+      if (err || !stdout)
+        return resolve(null);
+      try {
+        const parsed = JSON.parse(stdout.trim()) as {
+          used?: number;
+          free?: number;
+        };
+        const used = Number(parsed.used || 0);
+        const free = Number(parsed.free || 0);
+        const total = used + free;
+        if (total <= 0)
+          return resolve(null);
+        const pct = Math.round((used / total) * 100);
+        const usedGb = Math.round(used / 1024 ** 3);
+        const totalGb = Math.round(total / 1024 ** 3);
+        resolve({ disk: pct, diskLabel: `${usedGb} / ${totalGb} GB` });
       }
-    );
+      catch {
+        resolve(null);
+      }
+    });
   });
 }
-
-let prevNetSample: { rx: number; tx: number; ts: number } | null = null;
-
-function sampleNetworkFallback(): Promise<{ downMbps: number; upMbps: number } | null> {
+let prevNetSample: {
+  rx: number;
+  tx: number;
+  ts: number;
+} | null = null;
+function sampleNetworkFallback(): Promise<{
+  downMbps: number;
+  upMbps: number;
+} | null> {
   return new Promise((resolve) => {
-    execFile(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        "try { $s = Get-NetAdapterStatistics | Measure-Object -Property ReceivedBytes,SentBytes -Sum; @{ rx = $s[0].Sum; tx = $s[1].Sum } | ConvertTo-Json -Compress } catch { '' }",
-      ],
-      { windowsHide: true, timeout: 2200 },
-      (err, stdout) => {
-        if (err || !stdout) return resolve(null);
-        try {
-          const parsed = JSON.parse(stdout.trim()) as { rx?: number; tx?: number };
-          const rx = Number(parsed.rx || 0);
-          const tx = Number(parsed.tx || 0);
-          const now = Date.now();
-          if (!prevNetSample) {
-            prevNetSample = { rx, tx, ts: now };
-            return resolve({ downMbps: 0, upMbps: 0 });
-          }
-          const dtSec = Math.max(0.2, (now - prevNetSample.ts) / 1000);
-          const rxSec = Math.max(0, rx - prevNetSample.rx) / dtSec;
-          const txSec = Math.max(0, tx - prevNetSample.tx) / dtSec;
+    execFile('powershell.exe', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      "try { $s = Get-NetAdapterStatistics | Measure-Object -Property ReceivedBytes,SentBytes -Sum; @{ rx = $s[0].Sum; tx = $s[1].Sum } | ConvertTo-Json -Compress } catch { '' }",
+    ], { windowsHide: true, timeout: 2200 }, (err, stdout) => {
+      if (err || !stdout)
+        return resolve(null);
+      try {
+        const parsed = JSON.parse(stdout.trim()) as {
+          rx?: number;
+          tx?: number;
+        };
+        const rx = Number(parsed.rx || 0);
+        const tx = Number(parsed.tx || 0);
+        const now = Date.now();
+        if (!prevNetSample) {
           prevNetSample = { rx, tx, ts: now };
-          resolve({
-            downMbps: Number(((rxSec * 8) / 1e6).toFixed(1)),
-            upMbps: Number(((txSec * 8) / 1e6).toFixed(1)),
-          });
-        } catch {
-          resolve(null);
+          return resolve({ downMbps: 0, upMbps: 0 });
         }
+        const dtSec = Math.max(0.2, (now - prevNetSample.ts) / 1000);
+        const rxSec = Math.max(0, rx - prevNetSample.rx) / dtSec;
+        const txSec = Math.max(0, tx - prevNetSample.tx) / dtSec;
+        prevNetSample = { rx, tx, ts: now };
+        resolve({
+          downMbps: Number(((rxSec * 8) / 1e6).toFixed(1)),
+          upMbps: Number(((txSec * 8) / 1e6).toFixed(1)),
+        });
       }
-    );
+      catch {
+        resolve(null);
+      }
+    });
   });
 }
-
 function getCoreStatsSnapshot(): SystemStats {
   const cpu = sampleCpuUsage();
   const totalMem = os.totalmem();
   const freeMem = os.freemem();
   const usedMem = Math.max(0, totalMem - freeMem);
   const ram = totalMem > 0 ? Math.round((usedMem / totalMem) * 100) : lastStats.ram;
-  const ramLabel =
-    totalMem > 0
-      ? `${(usedMem / 1024 ** 3).toFixed(1)} / ${(totalMem / 1024 ** 3).toFixed(0)} GB`
-      : lastStats.ramLabel;
-
+  const ramLabel = totalMem > 0
+    ? `${(usedMem / 1024 ** 3).toFixed(1)} / ${(totalMem / 1024 ** 3).toFixed(0)} GB`
+    : lastStats.ramLabel;
   lastStats = {
     ...lastStats,
     cpu,
@@ -553,16 +488,13 @@ function getCoreStatsSnapshot(): SystemStats {
   };
   return lastStats;
 }
-
 async function collectStats(): Promise<SystemStats> {
   getCoreStatsSnapshot();
-
   const [fsRes, netRes, gpuSample] = await Promise.allSettled([
     withTimeout(si.fsSize(), 1800),
     withTimeout(si.networkStats(), 1800),
     sampleGpuUsage(),
   ]);
-
   if (fsRes.status === 'rejected') {
     console.error('[Lunar Stats] si.fsSize error:', fsRes.reason);
   }
@@ -572,7 +504,6 @@ async function collectStats(): Promise<SystemStats> {
   if (gpuSample.status === 'rejected') {
     console.error('[Lunar Stats] sampleGpuUsage error:', gpuSample.reason);
   }
-
   let disk = lastStats.disk;
   let diskLabel = lastStats.diskLabel;
   if (fsRes.status === 'fulfilled' && fsRes.value.length > 0 && fsRes.value[0].size > 0) {
@@ -581,14 +512,14 @@ async function collectStats(): Promise<SystemStats> {
     const usedGb = Math.round((primary.used || 0) / 1024 ** 3);
     const sizeGb = Math.round((primary.size || 0) / 1024 ** 3);
     diskLabel = `${usedGb} / ${sizeGb} GB`;
-  } else {
+  }
+  else {
     const fb = await sampleDiskFallback();
     if (fb) {
       disk = fb.disk;
       diskLabel = fb.diskLabel;
     }
   }
-
   let downMbps = lastStats.downMbps;
   let upMbps = lastStats.upMbps;
   let gotNet = false;
@@ -608,14 +539,12 @@ async function collectStats(): Promise<SystemStats> {
       upMbps = netFb.upMbps;
     }
   }
-
   let gpu = lastStats.gpu;
   let gpuLabel = lastStats.gpuLabel;
   if (gpuSample.status === 'fulfilled') {
     gpu = gpuSample.value.gpu;
     gpuLabel = gpuSample.value.label;
   }
-
   const core = getCoreStatsSnapshot();
   lastStats = {
     ...core,
@@ -628,30 +557,24 @@ async function collectStats(): Promise<SystemStats> {
   };
   return lastStats;
 }
-
-export function registerPhase2Services(
-  getIslandWindow: () => BrowserWindow | null,
-  onHotkeyChanged?: (circleHotkey: string, voiceHotkey: string, clipboardHotkey: string) => void
-): () => void {
-  // 1. Clipboard polling (500ms)
+export function registerPhase2Services(getIslandWindow: () => BrowserWindow | null, onHotkeyChanged?: (circleHotkey: string, voiceHotkey: string, clipboardHotkey: string) => void): () => void {
   let lastClipboardText = clipboard.readText().trim();
   const clipboardTimer = setInterval(() => {
     try {
       const current = clipboard.readText().trim();
-      if (!current || current === lastClipboardText) return;
+      if (!current || current === lastClipboardText)
+        return;
       lastClipboardText = current;
-
       const prev = store.get('clipboardHistory');
       const existingMatch = prev.find((item) => item.text === current);
-      if (prev[0]?.text === current) return;
-
+      if (prev[0]?.text === current)
+        return;
       const newItem: ClipboardItem = {
         id: existingMatch?.id || Date.now().toString(),
         text: current,
         timestamp: Date.now(),
         pinned: existingMatch?.pinned || false,
       };
-
       const withoutCurrent = prev.filter((item) => item.text !== current);
       const pinned = [
         ...(newItem.pinned ? [newItem] : []),
@@ -661,18 +584,16 @@ export function registerPhase2Services(
         ...(!newItem.pinned ? [newItem] : []),
         ...withoutCurrent.filter((i) => !i.pinned),
       ].slice(0, 30);
-
       const next = [...pinned, ...unpinned];
       store.set('clipboardHistory', next);
       const win = getIslandWindow();
       if (win && !win.isDestroyed()) {
         win.webContents.send('clipboard-update', next);
       }
-    } catch {
-      // ignore transient clipboard lock errors on Windows
+    }
+    catch {
     }
   }, 500);
-
   ipcMain.handle('clipboard-get', () => store.get('clipboardHistory'));
   ipcMain.handle('clipboard-copy', (_event, text: string) => {
     lastClipboardText = text.trim();
@@ -688,24 +609,17 @@ export function registerPhase2Services(
     }
     await new Promise((r) => setTimeout(r, 90));
     await new Promise<void>((resolve) => {
-      execFile(
-        'powershell.exe',
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait("^v")',
-        ],
-        { windowsHide: true, timeout: 4000 },
-        () => resolve()
-      );
+      execFile('powershell.exe', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait("^v")',
+      ], { windowsHide: true, timeout: 4000 }, () => resolve());
     });
   });
   ipcMain.handle('clipboard-toggle-pin', (_event, id: string) => {
     const prev = store.get('clipboardHistory');
-    const toggled = prev.map((item) =>
-      item.id === id ? { ...item, pinned: !item.pinned } : item
-    );
+    const toggled = prev.map((item) => item.id === id ? { ...item, pinned: !item.pinned } : item);
     const sorted = [
       ...toggled.filter((i) => i.pinned),
       ...toggled.filter((i) => !i.pinned),
@@ -719,7 +633,8 @@ export function registerPhase2Services(
     return next;
   });
   ipcMain.handle('clipboard-open-url', async (_event, url: string) => {
-    if (!/^https?:\/\//i.test(url)) return false;
+    if (!/^https?:\/\//i.test(url))
+      return false;
     await shell.openExternal(url);
     return true;
   });
@@ -728,11 +643,10 @@ export function registerPhase2Services(
     store.set('clipboardHistory', pinnedOnly);
     return pinnedOnly;
   });
-
-  // 2. System stats polling (1500ms)
   let statsInFlight = false;
   const pollStats = async () => {
-    if (statsInFlight) return;
+    if (statsInFlight)
+      return;
     statsInFlight = true;
     try {
       const stats = await collectStats();
@@ -740,9 +654,11 @@ export function registerPhase2Services(
       if (win && !win.isDestroyed()) {
         win.webContents.send('stats-update', stats);
       }
-    } catch (err) {
+    }
+    catch (err) {
       console.error('[Lunar Stats] pollStats error:', err);
-    } finally {
+    }
+    finally {
       statsInFlight = false;
     }
   };
@@ -753,22 +669,25 @@ export function registerPhase2Services(
     void pollStats();
     return snapshot;
   });
-
-  // 3. Apps & native icons
   ipcMain.handle('get-app-icon', async (_event, target: string) => {
     try {
       const resolved = resolveWindowsAppPath(target);
-      if (!resolved) return null;
+      if (!resolved)
+        return null;
       const icon = await app.getFileIcon(resolved, { size: 'normal' });
-      if (icon.isEmpty()) return null;
+      if (icon.isEmpty())
+        return null;
       return icon.toDataURL();
-    } catch {
+    }
+    catch {
       return null;
     }
   });
-
   ipcMain.handle('apps-get', () => store.get('pinnedApps'));
-  ipcMain.handle('apps-add', (_event, payload: { name: string; target: string }) => {
+  ipcMain.handle('apps-add', (_event, payload: {
+    name: string;
+    target: string;
+  }) => {
     const next: PinnedApp[] = [
       ...store.get('pinnedApps'),
       { id: Date.now().toString(), name: payload.name, target: payload.target },
@@ -792,25 +711,24 @@ export function registerPhase2Services(
         const err = await shell.openPath(resolved);
         return err ? { ok: false, error: err } : { ok: true };
       }
-      // Fallback for Windows PATH commands like 'code' or 'wt.exe'
       execFile('cmd.exe', ['/c', 'start', '', target], { windowsHide: true });
       return { ok: true };
-    } catch (err) {
+    }
+    catch (err) {
       return { ok: false, error: String(err) };
     }
   });
-
-  // 4. Autostart
   ipcMain.handle('autostart-get', () => store.get('autostartItems'));
   ipcMain.handle('autostart-toggle', (_event, id: string) => {
     const next = store.get('autostartItems').map((item) => {
-      if (item.id !== id) return item;
+      if (item.id !== id)
+        return item;
       const updated = { ...item, enabled: !item.enabled };
       if (item.id === '1') {
         try {
           app.setLoginItemSettings({ openAtLogin: updated.enabled });
-        } catch {
-          // ignore in unpackaged dev mode if restricted
+        }
+        catch {
         }
       }
       return updated;
@@ -818,57 +736,38 @@ export function registerPhase2Services(
     store.set('autostartItems', next);
     return next;
   });
-
-  // 5. Real Recent Windows Wallpapers + Custom History
   async function readRecentWindowsWallpapers(): Promise<string[]> {
     const paths: string[] = [];
-
-    // Read BackgroundHistoryPath0..4 from Windows Registry
     await new Promise<void>((resolve) => {
-      execFile(
-        'powershell.exe',
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          '$k = Get-ItemProperty -Path "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Wallpapers" -ErrorAction SilentlyContinue; if ($k) { 0..4 | ForEach-Object { $v = $k."BackgroundHistoryPath$_"; if ($v) { Write-Output $v } } }',
-        ],
-        { windowsHide: true, timeout: 4000 },
-        (_err, stdout) => {
-          if (stdout) {
-            stdout
-              .split(/\r?\n/)
-              .map((s) => s.trim())
-              .filter(Boolean)
-              .forEach((p) => paths.push(p));
-          }
-          resolve();
+      execFile('powershell.exe', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        '$k = Get-ItemProperty -Path "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Wallpapers" -ErrorAction SilentlyContinue; if ($k) { 0..4 | ForEach-Object { $v = $k."BackgroundHistoryPath$_"; if ($v) { Write-Output $v } } }',
+      ], { windowsHide: true, timeout: 4000 }, (_err, stdout) => {
+        if (stdout) {
+          stdout
+            .split(/\r?\n/)
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .forEach((p) => paths.push(p));
         }
-      );
+        resolve();
+      });
     });
-
-    // Current active TranscodedWallpaper
     const appData = process.env.APPDATA || '';
-    const transcoded = path.join(
-      appData,
-      'Microsoft',
-      'Windows',
-      'Themes',
-      'TranscodedWallpaper'
-    );
+    const transcoded = path.join(appData, 'Microsoft', 'Windows', 'Themes', 'TranscodedWallpaper');
     if (fs.existsSync(transcoded)) {
       paths.unshift(transcoded);
     }
-
-    // Merge with persisted customWallpapers
     const custom = store.get('customWallpapers') || [];
     const merged = [...custom, ...paths];
-
     const seen = new Set<string>();
     const valid: string[] = [];
     for (const p of merged) {
       const norm = path.normalize(p).toLowerCase();
-      if (seen.has(norm)) continue;
+      if (seen.has(norm))
+        continue;
       if (fs.existsSync(p)) {
         seen.add(norm);
         valid.push(p);
@@ -876,7 +775,6 @@ export function registerPhase2Services(
     }
     return valid;
   }
-
   function buildWallpaperItems(filePaths: string[]) {
     return filePaths.map((filePath, idx) => {
       let dataUrl = '';
@@ -885,14 +783,14 @@ export function registerPhase2Services(
         if (!img.isEmpty()) {
           dataUrl = img.resize({ width: 380 }).toDataURL();
         }
-      } catch {
+      }
+      catch {
         dataUrl = '';
       }
       const base = path.basename(filePath);
-      const name =
-        base === 'TranscodedWallpaper'
-          ? 'Current Wallpaper'
-          : base.replace(/\.[^.]+$/, '') || `Wallpaper ${idx + 1}`;
+      const name = base === 'TranscodedWallpaper'
+        ? 'Current Wallpaper'
+        : base.replace(/\.[^.]+$/, '') || `Wallpaper ${idx + 1}`;
       return {
         id: `${idx}-${base}`,
         name,
@@ -901,14 +799,12 @@ export function registerPhase2Services(
       };
     });
   }
-
   ipcMain.handle('wallpaper-get-list', async () => {
     const validPaths = await readRecentWindowsWallpapers();
     const items = buildWallpaperItems(validPaths);
     const activePath = store.get('activeWallpaperPath') || validPaths[0] || '';
     return { items, activePath };
   });
-
   ipcMain.handle('wallpaper-set-path', async (_event, filePath: string) => {
     try {
       if (!filePath || !fs.existsSync(filePath)) {
@@ -917,13 +813,14 @@ export function registerPhase2Services(
       await applyWindowsWallpaper(filePath);
       store.set('activeWallpaperPath', filePath);
       const win = getIslandWindow();
-      if (win && !win.isDestroyed()) win.webContents.send('wallpaper-updated');
+      if (win && !win.isDestroyed())
+        win.webContents.send('wallpaper-updated');
       return { ok: true };
-    } catch (err) {
+    }
+    catch (err) {
       return { ok: false, error: String(err) };
     }
   });
-
   ipcMain.handle('wallpaper-pick-file', async () => {
     const win = getIslandWindow();
     const options: Electron.OpenDialogOptions = {
@@ -931,28 +828,26 @@ export function registerPhase2Services(
       properties: ['openFile'],
       filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'bmp', 'webp'] }],
     };
-    const res =
-      win && !win.isDestroyed()
-        ? await dialog.showOpenDialog(win, options)
-        : await dialog.showOpenDialog(options);
-    if (res.canceled || res.filePaths.length === 0) return null;
+    const res = win && !win.isDestroyed()
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    if (res.canceled || res.filePaths.length === 0)
+      return null;
     const chosen = res.filePaths[0];
     const custom = store.get('customWallpapers') || [];
     const updatedCustom = [chosen, ...custom.filter((p) => p !== chosen)].slice(0, 12);
     store.set('customWallpapers', updatedCustom);
     await applyWindowsWallpaper(chosen);
     store.set('activeWallpaperPath', chosen);
-    if (win && !win.isDestroyed()) win.webContents.send('wallpaper-updated');
+    if (win && !win.isDestroyed())
+      win.webContents.send('wallpaper-updated');
     const validPaths = await readRecentWindowsWallpapers();
     return { items: buildWallpaperItems(validPaths), activePath: chosen };
   });
-
-  // 5b. Background Pomodoro / Countdown Timer
   let timerMode: 'focus' | 'break' = 'focus';
   let timerRunning = false;
   let timerRemainingSec = 25 * 60;
   let targetEndTimestamp: number | null = null;
-
   function getTimerSnapshot() {
     if (timerRunning && targetEndTimestamp !== null) {
       timerRemainingSec = Math.max(0, Math.ceil((targetEndTimestamp - Date.now()) / 1000));
@@ -964,8 +859,8 @@ export function registerPhase2Services(
             title: 'Lunar Timer',
             body: timerMode === 'focus' ? 'Focus session complete!' : 'Break is over!',
           }).show();
-        } catch {
-          // ignore
+        }
+        catch {
         }
       }
     }
@@ -976,7 +871,6 @@ export function registerPhase2Services(
       totalSec: timerMode === 'focus' ? 25 * 60 : 5 * 60,
     };
   }
-
   function broadcastTimer() {
     const snapshot = getTimerSnapshot();
     const win = getIslandWindow();
@@ -985,11 +879,10 @@ export function registerPhase2Services(
     }
     return snapshot;
   }
-
   const timerInterval = setInterval(() => {
-    if (timerRunning) broadcastTimer();
+    if (timerRunning)
+      broadcastTimer();
   }, 1000);
-
   ipcMain.handle('timer:getState', () => getTimerSnapshot());
   ipcMain.handle('timer:start', () => {
     if (timerRemainingSec <= 0) {
@@ -1019,8 +912,6 @@ export function registerPhase2Services(
     timerRemainingSec = nextMode === 'focus' ? 25 * 60 : 5 * 60;
     return broadcastTimer();
   });
-
-  // 6. Settings & Gemini Vision
   ipcMain.handle('settings-get', () => store.get('settings'));
   ipcMain.handle('settings-save', (_event, partial: Partial<AppSettings>) => {
     const current = store.get('settings');
@@ -1033,68 +924,62 @@ export function registerPhase2Services(
       },
     };
     store.set('settings', next);
-    if (
-      (partial.circleHotkey || partial.voiceHotkey || partial.clipboardHotkey) &&
-      onHotkeyChanged
-    ) {
+    if ((partial.circleHotkey || partial.voiceHotkey || partial.clipboardHotkey) &&
+      onHotkeyChanged) {
       onHotkeyChanged(next.circleHotkey, next.voiceHotkey, next.clipboardHotkey);
     }
     return next;
   });
-
-  ipcMain.handle(
-    'gemini-ask-vision',
-    async (_event, payload: { prompt: string; imageDataUrl?: string | null }) => {
-      const { geminiApiKey, geminiModel } = store.get('settings');
-      if (!geminiApiKey || !geminiApiKey.trim()) {
-        return {
-          ok: false,
-          error: 'Missing Gemini API key. Add your key in Settings → API & Hotkeys.',
-        };
-      }
-
-      try {
-        const ai = new GoogleGenAI({ apiKey: geminiApiKey.trim() });
-        const contents: Array<
-          | { text: string }
-          | { inlineData: { mimeType: string; data: string } }
-        > = [];
-
-        if (payload.imageDataUrl) {
-          const base64 = payload.imageDataUrl.replace(/^data:image\/\w+;base64,/, '');
-          contents.push({
-            inlineData: {
-              mimeType: 'image/png',
-              data: base64,
-            },
-          });
-        }
-
-        contents.push({
-          text:
-            payload.prompt?.trim() ||
-            'Describe what is shown in this screenshot concisely.',
-        });
-
-        const response = await ai.models.generateContent({
-          model: geminiModel || 'gemini-2.5-flash',
-          contents,
-        });
-
-        return {
-          ok: true,
-          text: response.text || 'No response returned.',
-        };
-      } catch (err) {
-        return {
-          ok: false,
-          error: err instanceof Error ? err.message : String(err),
-        };
-      }
+  ipcMain.handle('gemini-ask-vision', async (_event, payload: {
+    prompt: string;
+    imageDataUrl?: string | null;
+  }) => {
+    const { geminiApiKey, geminiModel } = store.get('settings');
+    if (!geminiApiKey || !geminiApiKey.trim()) {
+      return {
+        ok: false,
+        error: 'Missing Gemini API key. Add your key in Settings → API & Hotkeys.',
+      };
     }
-  );
-
-  // 7. Phase 4: Safe Desktop Tool Handlers & Gemini Function Calling
+    try {
+      const ai = new GoogleGenAI({ apiKey: geminiApiKey.trim() });
+      const contents: Array<{
+        text: string;
+      } | {
+        inlineData: {
+          mimeType: string;
+          data: string;
+        };
+      }> = [];
+      if (payload.imageDataUrl) {
+        const base64 = payload.imageDataUrl.replace(/^data:image\/\w+;base64,/, '');
+        contents.push({
+          inlineData: {
+            mimeType: 'image/png',
+            data: base64,
+          },
+        });
+      }
+      contents.push({
+        text: payload.prompt?.trim() ||
+          'Describe what is shown in this screenshot concisely.',
+      });
+      const response = await ai.models.generateContent({
+        model: geminiModel || 'gemini-2.5-flash',
+        contents,
+      });
+      return {
+        ok: true,
+        text: response.text || 'No response returned.',
+      };
+    }
+    catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  });
   const LUNAR_TOOLS: FunctionDeclaration[] = [
     {
       name: 'open_app',
@@ -1152,36 +1037,27 @@ export function registerPhase2Services(
       },
     },
   ];
-
   async function pasteTextSafely(text: string): Promise<void> {
     const prevText = clipboard.readText();
     lastClipboardText = text.trim();
     clipboard.writeText(text);
-
     await new Promise<void>((resolve) => {
-      execFile(
-        'powershell.exe',
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-Command',
-          'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait("^v")',
-        ],
-        { windowsHide: true, timeout: 4000 },
-        () => resolve()
-      );
+      execFile('powershell.exe', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        'Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait("^v")',
+      ], { windowsHide: true, timeout: 4000 }, () => resolve());
     });
-
     setTimeout(() => {
       try {
         lastClipboardText = prevText.trim();
         clipboard.writeText(prevText);
-      } catch {
-        // ignore
+      }
+      catch {
       }
     }, 150);
   }
-
   async function getActiveWindowContext(): Promise<string> {
     return new Promise((resolve) => {
       const ps = `
@@ -1203,42 +1079,35 @@ $pid = 0
 $proc = (Get-Process -Id $pid -ErrorAction SilentlyContinue).ProcessName
 Write-Output "$proc | $($sb.ToString())"
 `;
-      execFile(
-        'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-Command', ps],
-        { windowsHide: true, timeout: 1500 },
-        (_err, stdout) => {
-          resolve(stdout ? stdout.trim() : '');
-        }
-      );
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 1500 }, (_err, stdout) => {
+        resolve(stdout ? stdout.trim() : '');
+      });
     });
   }
-
-  async function executeToolCall(
-    name: string,
-    args: Record<string, unknown>
-  ): Promise<{ ok: boolean; status: string }> {
+  async function executeToolCall(name: string, args: Record<string, unknown>): Promise<{
+    ok: boolean;
+    status: string;
+  }> {
     try {
       if (name === 'open_app') {
         const appName = String(args.name || '').trim();
         const pinned = store.get('pinnedApps');
-        const match = pinned.find(
-          (a) => a.name.toLowerCase() === appName.toLowerCase()
-        );
+        const match = pinned.find((a) => a.name.toLowerCase() === appName.toLowerCase());
         const target = match ? match.target : `${appName.toLowerCase()}.exe`;
         if (/^https?:\/\//i.test(target)) {
           await shell.openExternal(target);
-        } else {
+        }
+        else {
           const resolved = resolveWindowsAppPath(target);
           if (resolved) {
             await shell.openPath(resolved);
-          } else {
+          }
+          else {
             execFile('cmd.exe', ['/c', 'start', '', target], { windowsHide: true });
           }
         }
         return { ok: true, status: `Opened ${match?.name || appName}` };
       }
-
       if (name === 'open_url') {
         const url = String(args.url || '').trim();
         if (!/^https?:\/\//i.test(url)) {
@@ -1247,51 +1116,52 @@ Write-Output "$proc | $($sb.ToString())"
         await shell.openExternal(url);
         return { ok: true, status: `Opened ${new URL(url).hostname}` };
       }
-
       if (name === 'search_youtube') {
         const query = String(args.query || '').trim();
         const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
         await shell.openExternal(url);
         return { ok: true, status: `YouTube: ${query}` };
       }
-
       if (name === 'toggle_dark_mode') {
         const enabled = Boolean(args.enabled);
         const val = enabled ? 0 : 1;
         await new Promise<void>((resolve, reject) => {
-          execFile(
-            'powershell.exe',
-            [
-              '-NoProfile',
-              '-NonInteractive',
-              '-Command',
-              `Set-ItemProperty -Path "HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize" -Name "AppsUseLightTheme" -Value ${val}; Set-ItemProperty -Path "HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize" -Name "SystemUsesLightTheme" -Value ${val}`,
-            ],
-            { windowsHide: true, timeout: 5000 },
-            (err) => (err ? reject(err) : resolve())
-          );
+          execFile('powershell.exe', [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            `Set-ItemProperty -Path "HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize" -Name "AppsUseLightTheme" -Value ${val}; Set-ItemProperty -Path "HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize" -Name "SystemUsesLightTheme" -Value ${val}`,
+          ], { windowsHide: true, timeout: 5000 }, (err) => (err ? reject(err) : resolve()));
         });
         return { ok: true, status: enabled ? 'Dark mode on' : 'Light mode on' };
       }
-
       if (name === 'type_text') {
         const text = String(args.text || '');
-        if (text) await pasteTextSafely(text);
+        if (text)
+          await pasteTextSafely(text);
         return { ok: true, status: 'Pasted.' };
       }
-
       return { ok: false, status: `Unknown tool: ${name}` };
-    } catch (err) {
+    }
+    catch (err) {
       return {
         ok: false,
         status: err instanceof Error ? err.message : 'Tool execution failed',
       };
     }
   }
-
-  async function runGeminiAssistant(
-    contents: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }>
-  ): Promise<{ ok: boolean; status?: string; error?: string }> {
+  async function runGeminiAssistant(contents: Array<{
+    text: string;
+  } | {
+    inlineData: {
+      mimeType: string;
+      data: string;
+    };
+  }>): Promise<{
+    ok: boolean;
+    status?: string;
+    error?: string;
+  }> {
     const { geminiApiKey, geminiModel } = store.get('settings');
     if (!geminiApiKey || !geminiApiKey.trim()) {
       return {
@@ -1299,13 +1169,10 @@ Write-Output "$proc | $($sb.ToString())"
         error: 'Missing Gemini API key. Add it in Settings → API & Hotkeys.',
       };
     }
-
     try {
       const ai = new GoogleGenAI({ apiKey: geminiApiKey.trim() });
       const modelName = geminiModel || 'gemini-2.5-flash';
-      const systemInstruction =
-        'You are Lunar, a concise Windows desktop assistant. If the user asks to perform an action (open app, open url, search youtube, toggle dark mode, or type/dictate text), call the appropriate tool. If the user speaks pure dictation without a command, call type_text with the cleaned transcript. Keep text replies under 12 words.';
-
+      const systemInstruction = 'You are Lunar, a concise Windows desktop assistant. If the user asks to perform an action (open app, open url, search youtube, toggle dark mode, or type/dictate text), call the appropriate tool. If the user speaks pure dictation without a command, call type_text with the cleaned transcript. Keep text replies under 12 words.';
       const response = await ai.models.generateContent({
         model: modelName,
         contents,
@@ -1319,15 +1186,12 @@ Write-Output "$proc | $($sb.ToString())"
           },
         },
       });
-
       const calls = response.functionCalls;
       if (calls && calls.length > 0) {
         const call = calls[0];
         const toolName = call.name || '';
         const toolArgs = (call.args || {}) as Record<string, unknown>;
         const result = await executeToolCall(toolName, toolArgs);
-
-        // Send function result back to the model cleanly
         try {
           await ai.models.generateContent({
             model: modelName,
@@ -1339,118 +1203,104 @@ Write-Output "$proc | $($sb.ToString())"
             ],
             config: { systemInstruction },
           });
-        } catch {
-          // Non-fatal if confirmation roundtrip fails
         }
-
+        catch {
+        }
         return { ok: result.ok, status: result.status };
       }
-
       return { ok: true, status: response.text?.trim() || 'Good.' };
-    } catch (err) {
+    }
+    catch (err) {
       return {
         ok: false,
         error: err instanceof Error ? err.message : String(err),
       };
     }
   }
-
-  ipcMain.handle(
-    'voice-process-audio',
-    async (_event, payload: { audioBase64: string; mimeType: string }) => {
-      const { geminiApiKey, geminiModel, dictationMode, customDictionary } =
-        store.get('settings');
-      if (!geminiApiKey || !geminiApiKey.trim()) {
-        return {
-          ok: false,
-          error: 'Missing Gemini API key.',
-        };
-      }
-
-      const activeContext = await getActiveWindowContext();
-      const dictList =
-        customDictionary && customDictionary.length > 0
-          ? customDictionary.join(', ')
-          : 'Lunar';
-
-      const cleanupRules =
-        dictationMode === 'raw'
-          ? 'Transcribe the spoken audio accurately with basic punctuation. Output ONLY the transcript text.'
-          : [
-              'You are a Wispr Flow-style dictation engine for Windows.',
-              `Active target window: ${activeContext || 'General desktop app'}.`,
-              `Custom dictionary (always spell these terms accurately): ${dictList}.`,
-              'Rules:',
-              '1. If the user explicitly commands a Windows action (open app, open url, search youtube, toggle dark mode), call that tool.',
-              '2. Otherwise, transcribe the speech and call type_text with the cleaned text (or output ONLY the final cleaned text with zero conversational wrapper).',
-              '3. Remove filler words ("um", "uh", "like", repeated false starts).',
-              '4. Apply inline self-corrections automatically (e.g., "Tuesday—wait no, Wednesday" -> "Wednesday").',
-              '5. Match tone and formatting to the active app: casual/concise for Discord/WhatsApp, polished punctuation for email/docs, preserve exact code/technical terms in VS Code/terminals.',
-            ].join('\n');
-
-      try {
-        const ai = new GoogleGenAI({ apiKey: geminiApiKey.trim() });
-        const modelName = geminiModel || 'gemini-2.5-flash';
-
-        const response = await ai.models.generateContent({
-          model: modelName,
-          contents: [
-            {
-              inlineData: {
-                mimeType: payload.mimeType || 'audio/webm',
-                data: payload.audioBase64,
-              },
-            },
-            {
-              text: 'Process this dictation audio following your system instructions.',
-            },
-          ],
-          config: {
-            systemInstruction: cleanupRules,
-            tools: [{ functionDeclarations: LUNAR_TOOLS }],
-            toolConfig: {
-              functionCallingConfig: {
-                mode: FunctionCallingConfigMode.AUTO,
-              },
+  ipcMain.handle('voice-process-audio', async (_event, payload: {
+    audioBase64: string;
+    mimeType: string;
+  }) => {
+    const { geminiApiKey, geminiModel, dictationMode, customDictionary } = store.get('settings');
+    if (!geminiApiKey || !geminiApiKey.trim()) {
+      return {
+        ok: false,
+        error: 'Missing Gemini API key.',
+      };
+    }
+    const activeContext = await getActiveWindowContext();
+    const dictList = customDictionary && customDictionary.length > 0
+      ? customDictionary.join(', ')
+      : 'Lunar';
+    const cleanupRules = dictationMode === 'raw'
+      ? 'Transcribe the spoken audio accurately with basic punctuation. Output ONLY the transcript text.'
+      : [
+        'You are a Wispr Flow-style dictation engine for Windows.',
+        `Active target window: ${activeContext || 'General desktop app'}.`,
+        `Custom dictionary (always spell these terms accurately): ${dictList}.`,
+        'Rules:',
+        '1. If the user explicitly commands a Windows action (open app, open url, search youtube, toggle dark mode), call that tool.',
+        '2. Otherwise, transcribe the speech and call type_text with the cleaned text (or output ONLY the final cleaned text with zero conversational wrapper).',
+        '3. Remove filler words ("um", "uh", "like", repeated false starts).',
+        '4. Apply inline self-corrections automatically (e.g., "Tuesday—wait no, Wednesday" -> "Wednesday").',
+        '5. Match tone and formatting to the active app: casual/concise for Discord/WhatsApp, polished punctuation for email/docs, preserve exact code/technical terms in VS Code/terminals.',
+      ].join('\n');
+    try {
+      const ai = new GoogleGenAI({ apiKey: geminiApiKey.trim() });
+      const modelName = geminiModel || 'gemini-2.5-flash';
+      const response = await ai.models.generateContent({
+        model: modelName,
+        contents: [
+          {
+            inlineData: {
+              mimeType: payload.mimeType || 'audio/webm',
+              data: payload.audioBase64,
             },
           },
-        });
-
-        const calls = response.functionCalls;
-        if (calls && calls.length > 0) {
-          const call = calls[0];
-          const toolName = call.name || '';
-          const toolArgs = (call.args || {}) as Record<string, unknown>;
-          const result = await executeToolCall(toolName, toolArgs);
-          return { ok: result.ok, status: result.status };
-        }
-
-        const cleaned = (response.text || '').trim();
-        if (cleaned) {
-          await pasteTextSafely(cleaned);
-          return { ok: true, status: 'Pasted.' };
-        }
-        return { ok: true, status: 'Quiet.' };
-      } catch (err) {
-        return {
-          ok: false,
-          error: err instanceof Error ? err.message : String(err),
-        };
+          {
+            text: 'Process this dictation audio following your system instructions.',
+          },
+        ],
+        config: {
+          systemInstruction: cleanupRules,
+          tools: [{ functionDeclarations: LUNAR_TOOLS }],
+          toolConfig: {
+            functionCallingConfig: {
+              mode: FunctionCallingConfigMode.AUTO,
+            },
+          },
+        },
+      });
+      const calls = response.functionCalls;
+      if (calls && calls.length > 0) {
+        const call = calls[0];
+        const toolName = call.name || '';
+        const toolArgs = (call.args || {}) as Record<string, unknown>;
+        const result = await executeToolCall(toolName, toolArgs);
+        return { ok: result.ok, status: result.status };
       }
+      const cleaned = (response.text || '').trim();
+      if (cleaned) {
+        await pasteTextSafely(cleaned);
+        return { ok: true, status: 'Pasted.' };
+      }
+      return { ok: true, status: 'Quiet.' };
     }
-  );
-
+    catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  });
   ipcMain.handle('voice-run-command', async (_event, text: string) => {
     return runGeminiAssistant([{ text }]);
   });
-
   ipcMain.handle('toggle-dark-mode', async (_event, enabled: boolean) => {
     return executeToolCall('toggle_dark_mode', { enabled });
   });
-
-  const readQuickToggles = (): Promise<QuickTogglesState> =>
-    new Promise((resolve) => {
-      const ps = `
+  const readQuickToggles = (): Promise<QuickTogglesState> => new Promise((resolve) => {
+    const ps = `
         $wifi = $false
         $wifiSsid = ''
         try {
@@ -1494,45 +1344,36 @@ Write-Output "$proc | $($sb.ToString())"
         } catch {}
         @{ wifi = $wifi; wifiSsid = $wifiSsid; bluetooth = $bt; nightLight = $nl; focus = $focus } | ConvertTo-Json -Compress
       `;
-      execFile(
-        'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-Command', ps],
-        { windowsHide: true, timeout: 4000 },
-        (err, stdout) => {
-          if (err || !stdout) {
-            return resolve({ wifi: false, wifiSsid: '', bluetooth: false, nightLight: false, focus: false });
-          }
-          try {
-            const parsed = JSON.parse(stdout.trim()) as QuickTogglesState;
-            resolve({
-              wifi: Boolean(parsed.wifi),
-              wifiSsid: typeof parsed.wifiSsid === 'string' ? parsed.wifiSsid : '',
-              bluetooth: Boolean(parsed.bluetooth),
-              nightLight: Boolean(parsed.nightLight),
-              focus: Boolean(parsed.focus),
-            });
-          } catch {
-            resolve({ wifi: false, wifiSsid: '', bluetooth: false, nightLight: false, focus: false });
-          }
-        }
-      );
-    });
-
-  ipcMain.handle('quick-toggles:get', () => readQuickToggles());
-
-  ipcMain.handle(
-    'quick-toggles:toggle',
-    async (_event, key: keyof QuickTogglesState) => {
-      if (key === 'nightLight') {
-        await shell.openExternal('ms-settings:nightlight');
-        const state = await readQuickToggles();
-        return { ok: true, state, openedSettings: true };
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 4000 }, (err, stdout) => {
+      if (err || !stdout) {
+        return resolve({ wifi: false, wifiSsid: '', bluetooth: false, nightLight: false, focus: false });
       }
-
-      if (key === 'focus') {
-        const current = await readQuickToggles();
-        const nextVal = current.focus ? 1 : 0;
-        const ps = `
+      try {
+        const parsed = JSON.parse(stdout.trim()) as QuickTogglesState;
+        resolve({
+          wifi: Boolean(parsed.wifi),
+          wifiSsid: typeof parsed.wifiSsid === 'string' ? parsed.wifiSsid : '',
+          bluetooth: Boolean(parsed.bluetooth),
+          nightLight: Boolean(parsed.nightLight),
+          focus: Boolean(parsed.focus),
+        });
+      }
+      catch {
+        resolve({ wifi: false, wifiSsid: '', bluetooth: false, nightLight: false, focus: false });
+      }
+    });
+  });
+  ipcMain.handle('quick-toggles:get', () => readQuickToggles());
+  ipcMain.handle('quick-toggles:toggle', async (_event, key: keyof QuickTogglesState) => {
+    if (key === 'nightLight') {
+      await shell.openExternal('ms-settings:nightlight');
+      const state = await readQuickToggles();
+      return { ok: true, state, openedSettings: true };
+    }
+    if (key === 'focus') {
+      const current = await readQuickToggles();
+      const nextVal = current.focus ? 1 : 0;
+      const ps = `
           try {
             $p = 'HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings'
             if (-not (Test-Path $p)) { New-Item -Path $p -Force -ErrorAction Stop | Out-Null }
@@ -1542,28 +1383,25 @@ Write-Output "$proc | $($sb.ToString())"
             Write-Output 'FALLBACK'
           }
         `;
-        const outcome = await new Promise<'ok' | 'fallback'>((resolve) => {
-          execFile(
-            'powershell.exe',
-            ['-NoProfile', '-NonInteractive', '-Command', ps],
-            { windowsHide: true, timeout: 3000 },
-            (_err, stdout) => {
-              resolve((stdout || '').trim() === 'OK' ? 'ok' : 'fallback');
-            }
-          );
+      const outcome = await new Promise<'ok' | 'fallback'>((resolve) => {
+        execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 3000 }, (_err, stdout) => {
+          resolve((stdout || '').trim() === 'OK' ? 'ok' : 'fallback');
         });
-        if (outcome === 'fallback') {
-          await shell.openExternal('ms-settings:notifications');
-          const state = await readQuickToggles();
-          return { ok: true, state, openedSettings: true };
-        }
+      });
+      if (outcome === 'fallback') {
+        await shell.openExternal('ms-settings:notifications');
         const state = await readQuickToggles();
-        return { ok: true, state };
+        return { ok: true, state, openedSettings: true };
       }
-
-      if (key === 'wifi') {
-        const result = await new Promise<{ ok: boolean; error?: string }>((resolve) => {
-          const ps = `
+      const state = await readQuickToggles();
+      return { ok: true, state };
+    }
+    if (key === 'wifi') {
+      const result = await new Promise<{
+        ok: boolean;
+        error?: string;
+      }>((resolve) => {
+        const ps = `
             try {
               $a = Get-NetAdapter | Where-Object { $_.InterfaceDescription -match 'Wi-Fi|Wireless|802\\.11' -or $_.Name -match 'Wi-Fi|WLAN' } | Select-Object -First 1
               if (-not $a) { Write-Output 'NO_ADAPTER'; exit 0 }
@@ -1577,29 +1415,28 @@ Write-Output "$proc | $($sb.ToString())"
               Write-Output "ERR:$($_.Exception.Message)"
             }
           `;
-          execFile(
-            'powershell.exe',
-            ['-NoProfile', '-NonInteractive', '-Command', ps],
-            { windowsHide: true, timeout: 4500 },
-            (_err, stdout) => {
-              const out = (stdout || '').trim();
-              if (out === 'OK') resolve({ ok: true });
-              else if (out === 'NO_ADAPTER') resolve({ ok: false, error: 'No Wi-Fi adapter found' });
-              else if (out.toLowerCase().includes('access') || out.toLowerCase().includes('denied') || out.toLowerCase().includes('permission')) {
-                resolve({ ok: false, error: 'Admin required for Wi-Fi toggle' });
-              } else {
-                resolve({ ok: false, error: 'Wi-Fi toggle blocked' });
-              }
-            }
-          );
+        execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 4500 }, (_err, stdout) => {
+          const out = (stdout || '').trim();
+          if (out === 'OK')
+            resolve({ ok: true });
+          else if (out === 'NO_ADAPTER')
+            resolve({ ok: false, error: 'No Wi-Fi adapter found' });
+          else if (out.toLowerCase().includes('access') || out.toLowerCase().includes('denied') || out.toLowerCase().includes('permission')) {
+            resolve({ ok: false, error: 'Admin required for Wi-Fi toggle' });
+          }
+          else {
+            resolve({ ok: false, error: 'Wi-Fi toggle blocked' });
+          }
         });
-        const state = await readQuickToggles();
-        return { ...result, state };
-      }
-
-      // Bluetooth via WinRT Radio API, fallback to ms-settings:bluetooth
-      const btRes = await new Promise<{ ok: boolean; openedSettings?: boolean }>((resolve) => {
-        const ps = `
+      });
+      const state = await readQuickToggles();
+      return { ...result, state };
+    }
+    const btRes = await new Promise<{
+      ok: boolean;
+      openedSettings?: boolean;
+    }>((resolve) => {
+      const ps = `
           try {
             Add-Type -AssemblyName System.Runtime.WindowsRuntime
             $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1' })[0]
@@ -1618,28 +1455,24 @@ Write-Output "$proc | $($sb.ToString())"
             Write-Output 'FALLBACK'
           }
         `;
-        execFile(
-          'powershell.exe',
-          ['-NoProfile', '-NonInteractive', '-Command', ps],
-          { windowsHide: true, timeout: 4500 },
-          async (_err, stdout) => {
-            if ((stdout || '').trim() === 'OK') {
-              resolve({ ok: true });
-            } else {
-              await shell.openExternal('ms-settings:bluetooth');
-              resolve({ ok: true, openedSettings: true });
-            }
-          }
-        );
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 4500 }, async (_err, stdout) => {
+        if ((stdout || '').trim() === 'OK') {
+          resolve({ ok: true });
+        }
+        else {
+          await shell.openExternal('ms-settings:bluetooth');
+          resolve({ ok: true, openedSettings: true });
+        }
       });
-      const state = await readQuickToggles();
-      return { ...btRes, state };
-    }
-  );
-
-  // 8. Background Task / Reminder Scheduler (30s interval)
+    });
+    const state = await readQuickToggles();
+    return { ...btRes, state };
+  });
   ipcMain.handle('tasks-get', () => store.get('tasks'));
-  ipcMain.handle('tasks-add', (_event, payload: { text: string; dueTime?: string }) => {
+  ipcMain.handle('tasks-add', (_event, payload: {
+    text: string;
+    dueTime?: string;
+  }) => {
     const next: TodoItem[] = [
       ...store.get('tasks'),
       {
@@ -1654,9 +1487,7 @@ Write-Output "$proc | $($sb.ToString())"
     return next;
   });
   ipcMain.handle('tasks-toggle', (_event, id: string) => {
-    const next = store.get('tasks').map((t) =>
-      t.id === id ? { ...t, completed: !t.completed } : t
-    );
+    const next = store.get('tasks').map((t) => t.id === id ? { ...t, completed: !t.completed } : t);
     store.set('tasks', next);
     return next;
   });
@@ -1665,22 +1496,18 @@ Write-Output "$proc | $($sb.ToString())"
     store.set('tasks', next);
     return next;
   });
-
   const schedulerTimer = setInterval(() => {
     const now = new Date();
-    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(
-      now.getMinutes()
-    ).padStart(2, '0')}`;
+    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const tasks = store.get('tasks');
     let changed = false;
-
     const updated = tasks.map((task) => {
       if (!task.completed && !task.notified && task.dueTime === hhmm) {
         changed = true;
         try {
           new Notification({ title: 'Lunar Reminder', body: task.text }).show();
-        } catch {
-          // ignore notification error
+        }
+        catch {
         }
         const win = getIslandWindow();
         if (win && !win.isDestroyed()) {
@@ -1690,7 +1517,6 @@ Write-Output "$proc | $($sb.ToString())"
       }
       return task;
     });
-
     if (changed) {
       store.set('tasks', updated);
       const win = getIslandWindow();
@@ -1699,22 +1525,29 @@ Write-Output "$proc | $($sb.ToString())"
       }
     }
   }, 30000);
-
-  // 9. Synced Lyrics (LRCLIB) with in-memory cache
   interface LyricsCacheEntry {
     found: boolean;
     instrumental?: boolean;
-    synced: { timeMs: number; text: string }[];
+    synced: {
+      timeMs: number;
+      text: string;
+    }[];
     plain?: string[];
   }
   const lyricsCache = new Map<string, LyricsCacheEntry>();
-
-  function parseLrc(lrc: string): { timeMs: number; text: string }[] {
-    const lines: { timeMs: number; text: string }[] = [];
+  function parseLrc(lrc: string): {
+    timeMs: number;
+    text: string;
+  }[] {
+    const lines: {
+      timeMs: number;
+      text: string;
+    }[] = [];
     const regex = /\[(\d{2}):(\d{2})\.(\d{2,3})\]\s*(.*)/;
     for (const raw of lrc.split(/\r?\n/)) {
       const match = raw.match(regex);
-      if (!match) continue;
+      if (!match)
+        continue;
       const mins = Number(match[1]);
       const secs = Number(match[2]);
       const msPart = match[3].length === 2 ? Number(match[3]) * 10 : Number(match[3]);
@@ -1725,77 +1558,67 @@ Write-Output "$proc | $($sb.ToString())"
     }
     return lines;
   }
-
-  ipcMain.handle(
-    'lyrics:get',
-    async (
-      _event,
-      payload: { title: string; artist: string; duration?: number }
-    ): Promise<LyricsCacheEntry> => {
-      const title = (payload.title || '').trim();
-      const artist = (payload.artist || '').trim();
-      if (!title) return { found: false, synced: [] };
-
-      const key = `${title.toLowerCase()}|${artist.toLowerCase()}`;
-      const cached = lyricsCache.get(key);
-      if (cached) return cached;
-
-      try {
-        const params = new URLSearchParams({
-          track_name: title,
-          artist_name: artist,
-        });
-        if (payload.duration && payload.duration > 0) {
-          params.set('duration', String(Math.round(payload.duration)));
-        }
-
-        const res = await fetch(`https://lrclib.net/api/get?${params.toString()}`, {
-          headers: { 'User-Agent': 'Lunar/1.0.0' },
-          signal: AbortSignal.timeout(5000),
-        });
-
-        if (!res.ok) {
-          const miss: LyricsCacheEntry = { found: false, synced: [] };
-          lyricsCache.set(key, miss);
-          return miss;
-        }
-
-        const data = (await res.json()) as {
-          instrumental?: boolean;
-          syncedLyrics?: string | null;
-          plainLyrics?: string | null;
-        };
-
-        const synced = data.syncedLyrics ? parseLrc(data.syncedLyrics) : [];
-        const plain = data.plainLyrics
-          ? data.plainLyrics
-              .split(/\r?\n/)
-              .map((l) => l.trim())
-              .filter(Boolean)
-          : undefined;
-
-        const entry: LyricsCacheEntry = {
-          found: Boolean(data.instrumental || synced.length > 0 || (plain && plain.length > 0)),
-          instrumental: Boolean(data.instrumental),
-          synced,
-          plain,
-        };
-        lyricsCache.set(key, entry);
-        return entry;
-      } catch {
-        return { found: false, synced: [] };
+  ipcMain.handle('lyrics:get', async (_event, payload: {
+    title: string;
+    artist: string;
+    duration?: number;
+  }): Promise<LyricsCacheEntry> => {
+    const title = (payload.title || '').trim();
+    const artist = (payload.artist || '').trim();
+    if (!title)
+      return { found: false, synced: [] };
+    const key = `${title.toLowerCase()}|${artist.toLowerCase()}`;
+    const cached = lyricsCache.get(key);
+    if (cached)
+      return cached;
+    try {
+      const params = new URLSearchParams({
+        track_name: title,
+        artist_name: artist,
+      });
+      if (payload.duration && payload.duration > 0) {
+        params.set('duration', String(Math.round(payload.duration)));
       }
+      const res = await fetch(`https://lrclib.net/api/get?${params.toString()}`, {
+        headers: { 'User-Agent': 'Lunar/1.0.0' },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) {
+        const miss: LyricsCacheEntry = { found: false, synced: [] };
+        lyricsCache.set(key, miss);
+        return miss;
+      }
+      const data = (await res.json()) as {
+        instrumental?: boolean;
+        syncedLyrics?: string | null;
+        plainLyrics?: string | null;
+      };
+      const synced = data.syncedLyrics ? parseLrc(data.syncedLyrics) : [];
+      const plain = data.plainLyrics
+        ? data.plainLyrics
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean)
+        : undefined;
+      const entry: LyricsCacheEntry = {
+        found: Boolean(data.instrumental || synced.length > 0 || (plain && plain.length > 0)),
+        instrumental: Boolean(data.instrumental),
+        synced,
+        plain,
+      };
+      lyricsCache.set(key, entry);
+      return entry;
     }
-  );
-
-  // 10. Auto-Hide on Windows Fullscreen (SHQueryUserNotificationState every 1000ms)
+    catch {
+      return { found: false, synced: [] };
+    }
+  });
   let fullscreenInFlight = false;
   let lastFullscreenState = false;
-
   const fullscreenTimer = setInterval(() => {
     const win = getIslandWindow();
-    if (!win || win.isDestroyed()) return;
-
+    if (!win || win.isDestroyed())
+      return;
     if (!isAutoHideFullscreenEnabled()) {
       if (lastFullscreenState) {
         lastFullscreenState = false;
@@ -1803,10 +1626,9 @@ Write-Output "$proc | $($sb.ToString())"
       }
       return;
     }
-
-    if (fullscreenInFlight) return;
+    if (fullscreenInFlight)
+      return;
     fullscreenInFlight = true;
-
     const ps = `
 Add-Type -TypeDefinition @"
 using System;
@@ -1820,110 +1642,93 @@ $state = 0
 [FullscreenCheck]::SHQueryUserNotificationState([ref]$state) | Out-Null
 Write-Output $state
 `;
-    execFile(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', ps],
-      { windowsHide: true, timeout: 2500 },
-      (err, stdout) => {
-        fullscreenInFlight = false;
-        if (err || !stdout || win.isDestroyed()) return;
-        const code = parseInt(stdout.trim(), 10);
-        // Only hide on exclusive D3D fullscreen (3 = QUNS_RUNNING_D3D_FULL_SCREEN), not QUNS_BUSY (2)
-        const isFullscreen = code === 3;
-        if (isFullscreen !== lastFullscreenState) {
-          lastFullscreenState = isFullscreen;
-          if (isFullscreen) {
-            win.setIgnoreMouseEvents(true, { forward: true });
-          }
-          win.webContents.send('fullscreen-state', isFullscreen);
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 2500 }, (err, stdout) => {
+      fullscreenInFlight = false;
+      if (err || !stdout || win.isDestroyed())
+        return;
+      const code = parseInt(stdout.trim(), 10);
+      const isFullscreen = code === 3;
+      if (isFullscreen !== lastFullscreenState) {
+        lastFullscreenState = isFullscreen;
+        if (isFullscreen) {
+          win.setIgnoreMouseEvents(true, { forward: true });
         }
+        win.webContents.send('fullscreen-state', isFullscreen);
       }
-    );
+    });
   }, 1000);
-
-  // 11. Inline Volume & Brightness HUD Polling (450ms)
   let audioInFlight = false;
   let lastVolume: number | null = null;
   let lastMuted: boolean | null = null;
   let lastBrightness: number | null = null;
-
   const audioScriptPath = fs.existsSync(path.join(__dirname, '../electron/audio.ps1'))
     ? path.join(__dirname, '../electron/audio.ps1')
     : path.join(process.resourcesPath, 'electron/audio.ps1');
-
   const audioTimer = setInterval(() => {
     const win = getIslandWindow();
-    if (!win || win.isDestroyed() || audioInFlight) return;
+    if (!win || win.isDestroyed() || audioInFlight)
+      return;
     audioInFlight = true;
-
-    execFile(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', audioScriptPath],
-      { windowsHide: true, timeout: 2000 },
-      (err, stdout) => {
-        audioInFlight = false;
-        if (err || !stdout || win.isDestroyed()) return;
-        try {
-          const data = JSON.parse(stdout.trim()) as {
-            volume: number;
-            muted: boolean;
-            brightness: number;
-          };
-
-          if (data.volume >= 0) {
-            if (
-              lastVolume !== null &&
-              (data.volume !== lastVolume || data.muted !== lastMuted)
-            ) {
-              win.webContents.send('system-hud-update', {
-                kind: 'volume',
-                value: data.volume,
-                muted: data.muted,
-              });
-            }
-            lastVolume = data.volume;
-            lastMuted = data.muted;
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', audioScriptPath], { windowsHide: true, timeout: 2000 }, (err, stdout) => {
+      audioInFlight = false;
+      if (err || !stdout || win.isDestroyed())
+        return;
+      try {
+        const data = JSON.parse(stdout.trim()) as {
+          volume: number;
+          muted: boolean;
+          brightness: number;
+        };
+        if (data.volume >= 0) {
+          if (lastVolume !== null &&
+            (data.volume !== lastVolume || data.muted !== lastMuted)) {
+            win.webContents.send('system-hud-update', {
+              kind: 'volume',
+              value: data.volume,
+              muted: data.muted,
+            });
           }
-
-          if (data.brightness >= 0) {
-            if (lastBrightness !== null && data.brightness !== lastBrightness) {
-              win.webContents.send('system-hud-update', {
-                kind: 'brightness',
-                value: data.brightness,
-              });
-            }
-            lastBrightness = data.brightness;
+          lastVolume = data.volume;
+          lastMuted = data.muted;
+        }
+        if (data.brightness >= 0) {
+          if (lastBrightness !== null && data.brightness !== lastBrightness) {
+            win.webContents.send('system-hud-update', {
+              kind: 'brightness',
+              value: data.brightness,
+            });
           }
-        } catch {
-          // ignore parse error
+          lastBrightness = data.brightness;
         }
       }
-    );
+      catch {
+      }
+    });
   }, 450);
-
-  // 12. Drag-and-Drop File Shelf (persisted in electron-store, max 10 items)
   ipcMain.handle('shelf:get', () => store.get('shelfFiles') || []);
   ipcMain.handle('shelf:add', async (_event, filePaths: string[]) => {
     const existing = store.get('shelfFiles') || [];
     const added: ShelfFile[] = [];
-
     for (const filePath of filePaths) {
-      if (!filePath || !fs.existsSync(filePath)) continue;
+      if (!filePath || !fs.existsSync(filePath))
+        continue;
       let iconDataUrl: string | null = null;
       const ext = path.extname(filePath).toLowerCase();
       try {
         if (['.png', '.jpg', '.jpeg', '.webp', '.bmp'].includes(ext)) {
           const img = nativeImage.createFromPath(filePath);
-          if (!img.isEmpty()) iconDataUrl = img.resize({ width: 64 }).toDataURL();
+          if (!img.isEmpty())
+            iconDataUrl = img.resize({ width: 64 }).toDataURL();
         }
         if (!iconDataUrl) {
           const icon = await app.getFileIcon(filePath, { size: 'normal' });
-          if (!icon.isEmpty()) iconDataUrl = icon.toDataURL();
+          if (!icon.isEmpty())
+            iconDataUrl = icon.toDataURL();
         }
-      } catch {
+      }
+      catch {
         iconDataUrl = null;
       }
-
       let previewText: string | null = null;
       if (['.txt', '.md', '.json', '.ts', '.tsx', '.js', '.csv'].includes(ext)) {
         try {
@@ -1931,11 +1736,11 @@ Write-Output $state
           if (stat.size <= 64 * 1024) {
             previewText = fs.readFileSync(filePath, 'utf-8').slice(0, 1200);
           }
-        } catch {
+        }
+        catch {
           previewText = null;
         }
       }
-
       added.push({
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         name: path.basename(filePath),
@@ -1944,55 +1749,50 @@ Write-Output $state
         previewText,
       });
     }
-
     const deduped = [
       ...added,
       ...existing.filter((e) => !added.some((a) => a.path === e.path)),
     ].slice(0, 10);
-
     store.set('shelfFiles', deduped);
     return deduped;
   });
-
   ipcMain.handle('shelf:remove', (_event, id: string) => {
     const next = (store.get('shelfFiles') || []).filter((f) => f.id !== id);
     store.set('shelfFiles', next);
     return next;
   });
-
   ipcMain.handle('shelf:open', async (_event, filePath: string) => {
     if (filePath && fs.existsSync(filePath)) {
       await shell.openPath(filePath);
     }
   });
-
   ipcMain.handle('shelf:copyPath', (_event, filePath: string) => {
-    if (!filePath) return;
+    if (!filePath)
+      return;
     lastClipboardText = filePath.trim();
     clipboard.writeText(filePath);
   });
-
   ipcMain.on('shelf:startDrag', async (event, filePath: string) => {
-    if (!filePath || !fs.existsSync(filePath)) return;
+    if (!filePath || !fs.existsSync(filePath))
+      return;
     try {
       let icon = nativeImage.createEmpty();
       const ext = path.extname(filePath).toLowerCase();
       if (['.png', '.jpg', '.jpeg', '.webp', '.bmp'].includes(ext)) {
         const img = nativeImage.createFromPath(filePath);
-        if (!img.isEmpty()) icon = img.resize({ width: 48 });
+        if (!img.isEmpty())
+          icon = img.resize({ width: 48 });
       }
       if (icon.isEmpty()) {
         icon = await app.getFileIcon(filePath, { size: 'normal' });
       }
       event.sender.startDrag({ file: filePath, icon });
-    } catch {
-      // ignore drag errors
+    }
+    catch {
     }
   });
-
-  const readPowerStatus = (): Promise<PowerStatus> =>
-    new Promise((resolve) => {
-      const ps = `
+  const readPowerStatus = (): Promise<PowerStatus> => new Promise((resolve) => {
+    const ps = `
         $hasBat = $false
         $pct = 100
         $chg = $false
@@ -2016,60 +1816,46 @@ Write-Output $state
         } catch {}
         @{ hasBattery = $hasBat; percent = $pct; charging = $chg; powerMode = $mode } | ConvertTo-Json -Compress
       `;
-      execFile(
-        'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-Command', ps],
-        { windowsHide: true, timeout: 3500 },
-        (err, stdout) => {
-          if (err || !stdout) {
-            return resolve({
-              hasBattery: false,
-              percent: 100,
-              charging: false,
-              powerMode: 'Balanced',
-            });
-          }
-          try {
-            const p = JSON.parse(stdout.trim()) as Partial<PowerStatus>;
-            const mode: PowerModeLabel =
-              p.powerMode === 'Power Saver' || p.powerMode === 'Best Performance'
-                ? p.powerMode
-                : 'Balanced';
-            resolve({
-              hasBattery: Boolean(p.hasBattery),
-              percent: Math.min(100, Math.max(0, Number(p.percent ?? 100))),
-              charging: Boolean(p.charging),
-              powerMode: mode,
-            });
-          } catch {
-            resolve({
-              hasBattery: false,
-              percent: 100,
-              charging: false,
-              powerMode: 'Balanced',
-            });
-          }
-        }
-      );
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 3500 }, (err, stdout) => {
+      if (err || !stdout) {
+        return resolve({
+          hasBattery: false,
+          percent: 100,
+          charging: false,
+          powerMode: 'Balanced',
+        });
+      }
+      try {
+        const p = JSON.parse(stdout.trim()) as Partial<PowerStatus>;
+        const mode: PowerModeLabel = p.powerMode === 'Power Saver' || p.powerMode === 'Best Performance'
+          ? p.powerMode
+          : 'Balanced';
+        resolve({
+          hasBattery: Boolean(p.hasBattery),
+          percent: Math.min(100, Math.max(0, Number(p.percent ?? 100))),
+          charging: Boolean(p.charging),
+          powerMode: mode,
+        });
+      }
+      catch {
+        resolve({
+          hasBattery: false,
+          percent: 100,
+          charging: false,
+          powerMode: 'Balanced',
+        });
+      }
     });
-
+  });
   ipcMain.handle('power:get', () => readPowerStatus());
-
   ipcMain.handle('power:setMode', async (_event, mode: PowerModeLabel) => {
-    const guid =
-      mode === 'Power Saver'
-        ? 'a1841308-3541-4fab-bc81-f71556f20b4a'
-        : mode === 'Best Performance'
+    const guid = mode === 'Power Saver'
+      ? 'a1841308-3541-4fab-bc81-f71556f20b4a'
+      : mode === 'Best Performance'
         ? '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'
         : '381b4222-f694-41f0-9685-ff5bb260df2e';
-
     const ok = await new Promise<boolean>((resolve) => {
-      execFile(
-        'powercfg',
-        ['/setactive', guid],
-        { windowsHide: true, timeout: 2500 },
-        (err) => resolve(!err)
-      );
+      execFile('powercfg', ['/setactive', guid], { windowsHide: true, timeout: 2500 }, (err) => resolve(!err));
     });
     const status = await readPowerStatus();
     return {
@@ -2078,33 +1864,33 @@ Write-Output $state
       error: ok ? undefined : 'Power scheme unavailable on this device',
     };
   });
-
   ipcMain.handle('app:get-login-item', () => {
     try {
       return app.getLoginItemSettings().openAtLogin;
-    } catch {
+    }
+    catch {
       return false;
     }
   });
-
   ipcMain.handle('app:set-login-item', (_event, openAtLogin: boolean) => {
     try {
       app.setLoginItemSettings({ openAtLogin: Boolean(openAtLogin) });
       return app.getLoginItemSettings().openAtLogin;
-    } catch {
+    }
+    catch {
       return false;
     }
   });
-
   ipcMain.handle('app:reset-config', () => {
     try {
       store.clear();
       store.store = { ...STORE_DEFAULTS };
-    } catch {
+    }
+    catch {
       try {
         fs.writeFileSync(store.path, JSON.stringify(STORE_DEFAULTS, null, 2), 'utf8');
-      } catch {
-        // ignore write fallback error
+      }
+      catch {
       }
     }
     const win = getIslandWindow();
@@ -2118,7 +1904,6 @@ Write-Output $state
     }
     return { ok: true, settings: store.get('settings') };
   });
-
   return () => {
     clearInterval(clipboardTimer);
     clearInterval(statsTimer);

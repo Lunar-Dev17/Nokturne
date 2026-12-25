@@ -1,5 +1,4 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-
 contextBridge.exposeInMainWorld('electronAPI', {
   setIgnoreMouse: (ignore: boolean) => {
     ipcRenderer.send('set-ignore-mouse', ignore);
@@ -12,28 +11,38 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   submitCircleAsk: (payload: {
     mode: 'ask' | 'both';
-    bounds: { x: number; y: number; width: number; height: number };
+    bounds: {
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    };
     prompt?: string;
   }) => {
     ipcRenderer.send('circle-ask-action', payload);
   },
-  onCircleAskResult: (
-    cb: (payload: {
+  onCircleAskResult: (cb: (payload: {
+    mode: 'ask' | 'both';
+    bounds: {
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    };
+    imageDataUrl?: string | null;
+    prompt?: string;
+  }) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: {
       mode: 'ask' | 'both';
-      bounds: { x: number; y: number; width: number; height: number };
+      bounds: {
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+      };
       imageDataUrl?: string | null;
       prompt?: string;
-    }) => void
-  ) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      payload: {
-        mode: 'ask' | 'both';
-        bounds: { x: number; y: number; width: number; height: number };
-        imageDataUrl?: string | null;
-        prompt?: string;
-      }
-    ) => cb(payload);
+    }) => cb(payload);
     ipcRenderer.on('circle-ask-result', listener);
     return () => ipcRenderer.removeListener('circle-ask-result', listener);
   },
@@ -51,8 +60,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getAppIcon: (target: string): Promise<string | null> => {
     return ipcRenderer.invoke('get-app-icon', target);
   },
-
-  // Phase 2: Clipboard
   getClipboardHistory: () => ipcRenderer.invoke('clipboard-get'),
   copyClipboardItem: (text: string) => ipcRenderer.invoke('clipboard-copy', text),
   pasteClipboardItem: (text: string) => ipcRenderer.invoke('clipboard-paste', text),
@@ -70,8 +77,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('open-clipboard-search', listener);
     return () => ipcRenderer.removeListener('open-clipboard-search', listener);
   },
-
-  // Phase 2: Stats
   getSystemStats: () => ipcRenderer.invoke('stats-get'),
   onStatsUpdate: (cb: (stats: unknown) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, stats: unknown) => cb(stats);
@@ -79,28 +84,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeListener('stats-update', listener);
   },
   getPowerStatus: () => ipcRenderer.invoke('power:get'),
-  setPowerMode: (mode: 'Power Saver' | 'Balanced' | 'Best Performance') =>
-    ipcRenderer.invoke('power:setMode', mode),
-
-  // Phase 2: Apps
+  setPowerMode: (mode: 'Power Saver' | 'Balanced' | 'Best Performance') => ipcRenderer.invoke('power:setMode', mode),
   getApps: () => ipcRenderer.invoke('apps-get'),
-  addApp: (app: { name: string; target: string }) => ipcRenderer.invoke('apps-add', app),
+  addApp: (app: {
+    name: string;
+    target: string;
+  }) => ipcRenderer.invoke('apps-add', app),
   removeApp: (id: string) => ipcRenderer.invoke('apps-remove', id),
   launchApp: (target: string) => ipcRenderer.invoke('apps-launch', target),
-
-  // Phase 2: Autostart
   getAutostartItems: () => ipcRenderer.invoke('autostart-get'),
   toggleAutostartItem: (id: string) => ipcRenderer.invoke('autostart-toggle', id),
-
-  // Phase 2: Wallpaper
   getWallpapers: () => ipcRenderer.invoke('wallpaper-get-list'),
-  setWallpaperPath: (filePath: string) =>
-    ipcRenderer.invoke('wallpaper-set-path', filePath),
+  setWallpaperPath: (filePath: string) => ipcRenderer.invoke('wallpaper-set-path', filePath),
   pickCustomWallpaper: () => ipcRenderer.invoke('wallpaper-pick-file'),
-
-  // Phase 5: Display Drag & Snap
-  resizeIslandWindow: (width: number, height: number) =>
-    ipcRenderer.send('resize-island-window', { width, height }),
+  resizeIslandWindow: (width: number, height: number) => ipcRenderer.send('resize-island-window', { width, height }),
   onIslandBlur: (cb: () => void) => {
     const listener = () => cb();
     ipcRenderer.on('island-blur', listener);
@@ -108,42 +105,40 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   moveIslandWindow: (dx: number) => ipcRenderer.send('move-island-window', { dx }),
   snapIslandWindow: () => ipcRenderer.send('snap-island-window'),
-
-  // Phase 5: Background Timer
   timerGetState: () => ipcRenderer.invoke('timer:getState'),
   timerStart: () => ipcRenderer.invoke('timer:start'),
   timerPause: () => ipcRenderer.invoke('timer:pause'),
   timerReset: () => ipcRenderer.invoke('timer:reset'),
-  timerSwitchMode: (mode: 'focus' | 'break') =>
-    ipcRenderer.invoke('timer:switchMode', mode),
+  timerSwitchMode: (mode: 'focus' | 'break') => ipcRenderer.invoke('timer:switchMode', mode),
   onTimerTick: (cb: (state: unknown) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: unknown) => cb(state);
     ipcRenderer.on('timer:tick', listener);
     return () => ipcRenderer.removeListener('timer:tick', listener);
   },
-
-  // Phase 3: Settings & Gemini Vision
   getSettings: () => ipcRenderer.invoke('settings-get'),
   saveSettings: (settings: unknown) => ipcRenderer.invoke('settings-save', settings),
-  askGeminiVision: (payload: { prompt: string; imageDataUrl?: string | null }) =>
-    ipcRenderer.invoke('gemini-ask-vision', payload),
-
-  // Phase 4: Voice, Function Calling & Scheduler
+  askGeminiVision: (payload: {
+    prompt: string;
+    imageDataUrl?: string | null;
+  }) => ipcRenderer.invoke('gemini-ask-vision', payload),
   onVoiceHotkeyToggle: (cb: () => void) => {
     const listener = () => cb();
     ipcRenderer.on('voice-hotkey-toggle', listener);
     return () => ipcRenderer.removeListener('voice-hotkey-toggle', listener);
   },
-  processVoiceAudio: (payload: { audioBase64: string; mimeType: string }) =>
-    ipcRenderer.invoke('voice-process-audio', payload),
+  processVoiceAudio: (payload: {
+    audioBase64: string;
+    mimeType: string;
+  }) => ipcRenderer.invoke('voice-process-audio', payload),
   runTextCommand: (text: string) => ipcRenderer.invoke('voice-run-command', text),
   toggleDarkMode: (enabled: boolean) => ipcRenderer.invoke('toggle-dark-mode', enabled),
   getQuickToggles: () => ipcRenderer.invoke('quick-toggles:get'),
-  toggleQuickControl: (key: 'wifi' | 'bluetooth' | 'nightLight' | 'focus') =>
-    ipcRenderer.invoke('quick-toggles:toggle', key),
+  toggleQuickControl: (key: 'wifi' | 'bluetooth' | 'nightLight' | 'focus') => ipcRenderer.invoke('quick-toggles:toggle', key),
   getTasks: () => ipcRenderer.invoke('tasks-get'),
-  addTask: (payload: { text: string; dueTime?: string }) =>
-    ipcRenderer.invoke('tasks-add', payload),
+  addTask: (payload: {
+    text: string;
+    dueTime?: string;
+  }) => ipcRenderer.invoke('tasks-add', payload),
   toggleTask: (id: string) => ipcRenderer.invoke('tasks-toggle', id),
   deleteTask: (id: string) => ipcRenderer.invoke('tasks-delete', id),
   onTasksUpdate: (cb: (tasks: unknown[]) => void) => {
@@ -156,18 +151,22 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('scheduler-alert', listener);
     return () => ipcRenderer.removeListener('scheduler-alert', listener);
   },
-
-  // Phase 6: Synced Lyrics, Fullscreen Auto-Hide & Display Scaling
-  getLyrics: (payload: { title: string; artist: string; duration?: number }) =>
-    ipcRenderer.invoke('lyrics:get', payload),
+  getLyrics: (payload: {
+    title: string;
+    artist: string;
+    duration?: number;
+  }) => ipcRenderer.invoke('lyrics:get', payload),
   onFullscreenChange: (cb: (hidden: boolean) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, hidden: boolean) => cb(hidden);
     ipcRenderer.on('fullscreen-state', listener);
     return () => ipcRenderer.removeListener('fullscreen-state', listener);
   },
-  onDisplayMetrics: (cb: (metrics: { width: number }) => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, metrics: { width: number }) =>
-      cb(metrics);
+  onDisplayMetrics: (cb: (metrics: {
+    width: number;
+  }) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, metrics: {
+      width: number;
+    }) => cb(metrics);
     ipcRenderer.on('display-metrics', listener);
     return () => ipcRenderer.removeListener('display-metrics', listener);
   },
@@ -176,8 +175,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('wallpaper-updated', listener);
     return () => ipcRenderer.removeListener('wallpaper-updated', listener);
   },
-
-  // Phase 7: Inline Volume/Brightness HUD & File Shelf
   onSystemHudUpdate: (cb: (hud: unknown) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, hud: unknown) => cb(hud);
     ipcRenderer.on('system-hud-update', listener);

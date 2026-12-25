@@ -2,19 +2,9 @@ import { app, BrowserWindow, globalShortcut, ipcMain, screen } from 'electron';
 import { execFile } from 'child_process';
 import fs from 'fs';
 import path from 'path';
-import {
-  captureScreenRegion,
-  getCircleHotkey,
-  getClipboardHotkey,
-  getSelectedDisplayId,
-  getVoiceHotkey,
-  registerPhase2Services,
-  setSelectedDisplayId,
-} from './services';
-
+import { captureScreenRegion, getCircleHotkey, getClipboardHotkey, getSelectedDisplayId, getVoiceHotkey, registerPhase2Services, setSelectedDisplayId, } from './services';
 const COMPACT_WIDTH = 240;
 const COMPACT_HEIGHT = 44;
-
 let islandWindow: BrowserWindow | null = null;
 let overlayWindow: BrowserWindow | null = null;
 let smtcInFlight = false;
@@ -23,27 +13,28 @@ let cleanupPhase2: (() => void) | null = null;
 let registeredCircleHotkey: string | null = null;
 let registeredVoiceHotkey: string | null = null;
 let registeredClipboardHotkey: string | null = null;
-
 function registerCircleHotkey(shortcut: string) {
   if (registeredCircleHotkey) {
     globalShortcut.unregister(registeredCircleHotkey);
   }
   try {
     const ok = globalShortcut.register(shortcut, () => {
-      if (!overlayWindow || overlayWindow.isDestroyed()) return;
+      if (!overlayWindow || overlayWindow.isDestroyed())
+        return;
       if (overlayWindow.isVisible()) {
         overlayWindow.hide();
-      } else {
+      }
+      else {
         overlayWindow.show();
         overlayWindow.focus();
       }
     });
     registeredCircleHotkey = ok ? shortcut : null;
-  } catch {
+  }
+  catch {
     registeredCircleHotkey = null;
   }
 }
-
 function registerVoiceHotkey(shortcut: string) {
   if (registeredVoiceHotkey) {
     globalShortcut.unregister(registeredVoiceHotkey);
@@ -55,42 +46,41 @@ function registerVoiceHotkey(shortcut: string) {
       }
     });
     registeredVoiceHotkey = ok ? shortcut : null;
-  } catch {
+  }
+  catch {
     registeredVoiceHotkey = null;
   }
 }
-
 function registerClipboardHotkey(shortcut: string) {
   if (registeredClipboardHotkey) {
     globalShortcut.unregister(registeredClipboardHotkey);
   }
   try {
     const ok = globalShortcut.register(shortcut, () => {
-      if (!islandWindow || islandWindow.isDestroyed()) return;
+      if (!islandWindow || islandWindow.isDestroyed())
+        return;
       islandWindow.setIgnoreMouseEvents(false);
       islandWindow.show();
       islandWindow.focus();
       islandWindow.webContents.send('open-clipboard-search');
     });
     registeredClipboardHotkey = ok ? shortcut : null;
-  } catch {
+  }
+  catch {
     registeredClipboardHotkey = null;
   }
 }
-
 function getSmtcScriptPath() {
   const devPath = path.join(__dirname, '../electron/smtc.ps1');
-  if (fs.existsSync(devPath)) return devPath;
+  if (fs.existsSync(devPath))
+    return devPath;
   return path.join(process.resourcesPath, 'electron/smtc.ps1');
 }
-
-function querySmtc(
-  action: 'get' | 'playpause' | 'next' | 'prev' | 'seek' = 'get',
-  seekSeconds?: number
-) {
-  if (smtcInFlight && action === 'get') return;
-  if (!islandWindow || islandWindow.isDestroyed()) return;
-
+function querySmtc(action: 'get' | 'playpause' | 'next' | 'prev' | 'seek' = 'get', seekSeconds?: number) {
+  if (smtcInFlight && action === 'get')
+    return;
+  if (!islandWindow || islandWindow.isDestroyed())
+    return;
   smtcInFlight = true;
   const scriptPath = getSmtcScriptPath();
   const args = [
@@ -106,35 +96,30 @@ function querySmtc(
   if (action === 'seek' && typeof seekSeconds === 'number') {
     args.push('-SeekSeconds', String(seekSeconds));
   }
-  execFile(
-    'powershell.exe',
-    args,
-    { windowsHide: true, timeout: 4500, maxBuffer: 4 * 1024 * 1024 },
-    (err, stdout) => {
-      smtcInFlight = false;
-      if (err || !stdout || !islandWindow || islandWindow.isDestroyed()) return;
-      try {
-        const parsed = JSON.parse(stdout.trim());
-        islandWindow.webContents.send('media-session-update', parsed);
-      } catch {
-        // Ignore malformed JSON from transient session changes
-      }
+  execFile('powershell.exe', args, { windowsHide: true, timeout: 4500, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+    smtcInFlight = false;
+    if (err || !stdout || !islandWindow || islandWindow.isDestroyed())
+      return;
+    try {
+      const parsed = JSON.parse(stdout.trim());
+      islandWindow.webContents.send('media-session-update', parsed);
     }
-  );
+    catch {
+    }
+  });
 }
-
 function loadWindowRoute(win: BrowserWindow, route: 'island' | 'overlay') {
   const isDev = process.argv.includes('--dev') || Boolean(process.env.VITE_DEV_SERVER_URL);
   if (isDev) {
     const base = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173';
     win.loadURL(`${base}?window=${route}`);
-  } else {
+  }
+  else {
     win.loadFile(path.join(__dirname, '../dist/index.html'), {
       search: `window=${route}`,
     });
   }
 }
-
 function getTargetDisplay() {
   const savedId = getSelectedDisplayId();
   const displays = screen.getAllDisplays();
@@ -146,12 +131,10 @@ function getTargetDisplay() {
   }
   return screen.getPrimaryDisplay();
 }
-
 function createIslandWindow() {
   const display = getTargetDisplay();
   const x = Math.round(display.bounds.x + (display.bounds.width - COMPACT_WIDTH) / 2);
   const y = Math.round(display.bounds.y);
-
   islandWindow = new BrowserWindow({
     width: COMPACT_WIDTH,
     height: COMPACT_HEIGHT,
@@ -172,42 +155,37 @@ function createIslandWindow() {
       nodeIntegration: false,
     },
   });
-
   islandWindow.setAlwaysOnTop(true, 'screen-saver');
   islandWindow.setIgnoreMouseEvents(true, { forward: true });
   islandWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-
   islandWindow.once('ready-to-show', () => {
-    if (!islandWindow || islandWindow.isDestroyed()) return;
+    if (!islandWindow || islandWindow.isDestroyed())
+      return;
     islandWindow.show();
     islandWindow.setAlwaysOnTop(true, 'screen-saver');
   });
-
   islandWindow.webContents.on('did-finish-load', () => {
-    if (!islandWindow || islandWindow.isDestroyed()) return;
+    if (!islandWindow || islandWindow.isDestroyed())
+      return;
     islandWindow.show();
     islandWindow.setAlwaysOnTop(true, 'screen-saver');
     islandWindow.webContents.send('display-metrics', {
       width: display.bounds.width,
     });
   });
-
   loadWindowRoute(islandWindow, 'island');
-
   islandWindow.on('blur', () => {
-    if (!islandWindow || islandWindow.isDestroyed()) return;
+    if (!islandWindow || islandWindow.isDestroyed())
+      return;
     islandWindow.webContents.send('island-blur');
   });
-
   islandWindow.on('closed', () => {
     islandWindow = null;
   });
 }
-
 function createOverlayWindow() {
   const primaryDisplay = screen.getPrimaryDisplay();
   const { x, y, width, height } = primaryDisplay.bounds;
-
   overlayWindow = new BrowserWindow({
     x,
     y,
@@ -228,51 +206,53 @@ function createOverlayWindow() {
       nodeIntegration: false,
     },
   });
-
   overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   loadWindowRoute(overlayWindow, 'overlay');
-
   overlayWindow.on('closed', () => {
     overlayWindow = null;
   });
 }
-
 ipcMain.on('set-ignore-mouse', (event, ignore: boolean) => {
   const win = BrowserWindow.fromWebContents(event.sender);
-  if (!win || win.isDestroyed()) return;
+  if (!win || win.isDestroyed())
+    return;
   if (ignore) {
     win.setIgnoreMouseEvents(true, { forward: true });
-  } else {
+  }
+  else {
     win.setIgnoreMouseEvents(false);
   }
 });
-
-ipcMain.on(
-  'resize-island-window',
-  (_event, { width, height }: { width: number; height: number }) => {
-    if (!islandWindow || islandWindow.isDestroyed()) return;
-    const w = Math.max(160, Math.round(width));
-    const h = Math.max(38, Math.round(height));
-    const bounds = islandWindow.getBounds();
-    if (bounds.width === w && bounds.height === h) return;
-    const display = screen.getDisplayNearestPoint({
-      x: Math.round(bounds.x + bounds.width / 2),
-      y: Math.round(bounds.y + 10),
-    });
-    const nextX = Math.round(display.bounds.x + (display.bounds.width - w) / 2);
-    const nextY = Math.round(display.bounds.y);
-    islandWindow.setBounds({ x: nextX, y: nextY, width: w, height: h });
-  }
-);
-
-ipcMain.on('move-island-window', (_event, { dx }: { dx: number }) => {
-  if (!islandWindow || islandWindow.isDestroyed()) return;
+ipcMain.on('resize-island-window', (_event, { width, height }: {
+  width: number;
+  height: number;
+}) => {
+  if (!islandWindow || islandWindow.isDestroyed())
+    return;
+  const w = Math.max(160, Math.round(width));
+  const h = Math.max(38, Math.round(height));
+  const bounds = islandWindow.getBounds();
+  if (bounds.width === w && bounds.height === h)
+    return;
+  const display = screen.getDisplayNearestPoint({
+    x: Math.round(bounds.x + bounds.width / 2),
+    y: Math.round(bounds.y + 10),
+  });
+  const nextX = Math.round(display.bounds.x + (display.bounds.width - w) / 2);
+  const nextY = Math.round(display.bounds.y);
+  islandWindow.setBounds({ x: nextX, y: nextY, width: w, height: h });
+});
+ipcMain.on('move-island-window', (_event, { dx }: {
+  dx: number;
+}) => {
+  if (!islandWindow || islandWindow.isDestroyed())
+    return;
   const [curX, curY] = islandWindow.getPosition();
   islandWindow.setPosition(Math.round(curX + dx), curY);
 });
-
 ipcMain.on('snap-island-window', () => {
-  if (!islandWindow || islandWindow.isDestroyed()) return;
+  if (!islandWindow || islandWindow.isDestroyed())
+    return;
   const bounds = islandWindow.getBounds();
   const nearest = screen.getDisplayNearestPoint({
     x: Math.round(bounds.x + bounds.width / 2),
@@ -283,76 +263,61 @@ ipcMain.on('snap-island-window', () => {
   islandWindow.setPosition(snapX, snapY, true);
   setSelectedDisplayId(nearest.id);
 });
-
 ipcMain.on('open-circle-overlay', () => {
-  if (!overlayWindow || overlayWindow.isDestroyed()) return;
+  if (!overlayWindow || overlayWindow.isDestroyed())
+    return;
   overlayWindow.show();
   overlayWindow.focus();
 });
-
 ipcMain.on('close-circle-overlay', () => {
-  if (!overlayWindow || overlayWindow.isDestroyed()) return;
+  if (!overlayWindow || overlayWindow.isDestroyed())
+    return;
   overlayWindow.hide();
 });
-
-ipcMain.on(
-  'circle-ask-action',
-  async (
-    _event,
-    payload: {
-      mode: 'ask' | 'both';
-      bounds: { x: number; y: number; width: number; height: number };
-      prompt?: string;
-    }
-  ) => {
-    if (overlayWindow && !overlayWindow.isDestroyed()) {
-      overlayWindow.hide();
-    }
-    // Wait briefly so overlay disappears before desktopCapturer captures
-    await new Promise((r) => setTimeout(r, 90));
-    const imageDataUrl = await captureScreenRegion(payload.bounds);
-
-    if (islandWindow && !islandWindow.isDestroyed()) {
-      islandWindow.webContents.send('circle-ask-result', {
-        ...payload,
-        imageDataUrl,
-      });
-    }
+ipcMain.on('circle-ask-action', async (_event, payload: {
+  mode: 'ask' | 'both';
+  bounds: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
+  prompt?: string;
+}) => {
+  if (overlayWindow && !overlayWindow.isDestroyed()) {
+    overlayWindow.hide();
   }
-);
-
+  await new Promise((r) => setTimeout(r, 90));
+  const imageDataUrl = await captureScreenRegion(payload.bounds);
+  if (islandWindow && !islandWindow.isDestroyed()) {
+    islandWindow.webContents.send('circle-ask-result', {
+      ...payload,
+      imageDataUrl,
+    });
+  }
+});
 ipcMain.on('media-control', (_event, action: 'playpause' | 'next' | 'prev') => {
   querySmtc(action);
 });
-
 ipcMain.on('media-seek', (_event, seconds: number) => {
   querySmtc('seek', seconds);
 });
-
 app.whenReady().then(() => {
   createIslandWindow();
   createOverlayWindow();
-
-  cleanupPhase2 = registerPhase2Services(
-    () => islandWindow,
-    (newCircle, newVoice, newClipboard) => {
-      registerCircleHotkey(newCircle);
-      registerVoiceHotkey(newVoice);
-      registerClipboardHotkey(newClipboard);
-    }
-  );
-
+  cleanupPhase2 = registerPhase2Services(() => islandWindow, (newCircle, newVoice, newClipboard) => {
+    registerCircleHotkey(newCircle);
+    registerVoiceHotkey(newVoice);
+    registerClipboardHotkey(newClipboard);
+  });
   querySmtc('get');
   smtcTimer = setInterval(() => querySmtc('get'), 2000);
-
-  // Circle to Ask, Hold-to-Talk & Clipboard Search hotkeys (configurable from Settings)
   registerCircleHotkey(getCircleHotkey());
   registerVoiceHotkey(getVoiceHotkey());
   registerClipboardHotkey(getClipboardHotkey());
-
-  // Re-snap & notify display metrics on monitor/DPI changes
   const resnapToAssignedDisplay = () => {
-    if (!islandWindow || islandWindow.isDestroyed()) return;
+    if (!islandWindow || islandWindow.isDestroyed())
+      return;
     const display = getTargetDisplay();
     const bounds = islandWindow.getBounds();
     const snapX = Math.round(display.bounds.x + (display.bounds.width - bounds.width) / 2);
@@ -360,12 +325,9 @@ app.whenReady().then(() => {
     islandWindow.setPosition(snapX, snapY, true);
     islandWindow.webContents.send('display-metrics', { width: display.bounds.width });
   };
-
   screen.on('display-metrics-changed', resnapToAssignedDisplay);
   screen.on('display-added', resnapToAssignedDisplay);
   screen.on('display-removed', resnapToAssignedDisplay);
-
-  // Optional DevTools shortcuts
   globalShortcut.register('CommandOrControl+Shift+I', () => {
     islandWindow?.webContents.toggleDevTools();
   });
@@ -373,13 +335,13 @@ app.whenReady().then(() => {
     islandWindow?.webContents.toggleDevTools();
   });
 });
-
 app.on('will-quit', () => {
-  if (smtcTimer) clearInterval(smtcTimer);
-  if (cleanupPhase2) cleanupPhase2();
+  if (smtcTimer)
+    clearInterval(smtcTimer);
+  if (cleanupPhase2)
+    cleanupPhase2();
   globalShortcut.unregisterAll();
 });
-
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit();

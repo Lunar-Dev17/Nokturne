@@ -1,5 +1,4 @@
 import { CustomTheme, ThemeTokens } from '../types';
-
 export const DEFAULT_THEME_TOKENS: ThemeTokens = {
   bg: '#08080c',
   surface: '#121216',
@@ -9,7 +8,6 @@ export const DEFAULT_THEME_TOKENS: ThemeTokens = {
   textMuted: '#a1a1aa',
   radius: 20,
 };
-
 export const CHRISTMAS_PRESET: CustomTheme = {
   id: 'christmas',
   name: 'Christmas',
@@ -23,7 +21,6 @@ export const CHRISTMAS_PRESET: CustomTheme = {
     radius: 20,
   },
 };
-
 export function applyThemeTokens(tokens: ThemeTokens) {
   const root = document.documentElement.style;
   root.setProperty('--lunar-bg', tokens.bg || DEFAULT_THEME_TOKENS.bg);
@@ -32,16 +29,9 @@ export function applyThemeTokens(tokens: ThemeTokens) {
   root.setProperty('--lunar-accent', tokens.accent || DEFAULT_THEME_TOKENS.accent);
   root.setProperty('--lunar-text', tokens.text || DEFAULT_THEME_TOKENS.text);
   root.setProperty('--lunar-text-muted', tokens.textMuted || DEFAULT_THEME_TOKENS.textMuted);
-  root.setProperty(
-    '--lunar-radius',
-    `${Math.max(10, Math.min(32, Number(tokens.radius ?? DEFAULT_THEME_TOKENS.radius)))}px`
-  );
+  root.setProperty('--lunar-radius', `${Math.max(10, Math.min(32, Number(tokens.radius ?? DEFAULT_THEME_TOKENS.radius)))}px`);
 }
-
-export function resolveThemeTokens(
-  activeThemeId?: string,
-  customThemes?: CustomTheme[]
-): ThemeTokens {
+export function resolveThemeTokens(activeThemeId?: string, customThemes?: CustomTheme[]): ThemeTokens {
   if (activeThemeId === CHRISTMAS_PRESET.id) {
     return CHRISTMAS_PRESET.tokens;
   }
@@ -51,11 +41,11 @@ export function resolveThemeTokens(
   }
   return DEFAULT_THEME_TOKENS;
 }
-
-export function parseBorderRgba(border: string): { hex: string; alpha: number } {
-  const match = border.match(
-    /rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/i
-  );
+export function parseBorderRgba(border: string): {
+  hex: string;
+  alpha: number;
+} {
+  const match = border.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/i);
   if (match) {
     const r = Math.min(255, Math.max(0, Number(match[1])));
     const g = Math.min(255, Math.max(0, Number(match[2])));
@@ -69,10 +59,10 @@ export function parseBorderRgba(border: string): { hex: string; alpha: number } 
   }
   return { hex: '#ffffff', alpha: 0.16 };
 }
-
 export function formatBorderRgba(hex: string, alpha: number): string {
   const clean = hex.replace('#', '');
-  if (clean.length !== 6) return `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
+  if (clean.length !== 6)
+    return `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
   const r = parseInt(clean.slice(0, 2), 16);
   const g = parseInt(clean.slice(2, 4), 16);
   const b = parseInt(clean.slice(4, 6), 16);

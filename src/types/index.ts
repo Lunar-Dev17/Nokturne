@@ -1,28 +1,17 @@
-export type TabId =
-  | 'island'
-  | 'today'
-  | 'stats'
-  | 'clipboard'
-  | 'apps'
-  | 'autostart'
-  | 'wallpaper'
-  | 'settings';
-
+export type TabId = 'island' | 'today' | 'stats' | 'clipboard' | 'apps' | 'autostart' | 'wallpaper' | 'settings';
 export interface TodoItem {
   id: string;
   text: string;
   completed: boolean;
-  dueTime?: string; // Optional HH:MM for background reminder
+  dueTime?: string;
   notified?: boolean;
 }
-
 export interface ClipboardItem {
   id: string;
   text: string;
   timestamp: number;
   pinned?: boolean;
 }
-
 export interface SystemStats {
   cpu: number;
   gpu: number;
@@ -35,34 +24,29 @@ export interface SystemStats {
   ramLabel: string;
   diskLabel: string;
 }
-
 export interface PinnedApp {
   id: string;
   name: string;
   target: string;
 }
-
 export interface AutostartItem {
   id: string;
   name: string;
   path: string;
   enabled: boolean;
 }
-
 export interface WallpaperItem {
   id: string;
   name: string;
   path: string;
   dataUrl: string;
 }
-
 export interface TimerState {
   mode: 'focus' | 'break';
   running: boolean;
   remainingSec: number;
   totalSec: number;
 }
-
 export interface LoadoutConfig {
   soul: string;
   personality: string;
@@ -70,21 +54,18 @@ export interface LoadoutConfig {
   drop: string;
   appearance: string;
 }
-
 export interface SelectionBounds {
   x: number;
   y: number;
   width: number;
   height: number;
 }
-
 export interface CircleAskResult {
   mode: 'ask' | 'both';
   bounds: SelectionBounds;
   imageDataUrl?: string | null;
   prompt?: string;
 }
-
 export interface ThemeTokens {
   bg: string;
   surface: string;
@@ -94,13 +75,11 @@ export interface ThemeTokens {
   textMuted: string;
   radius: number;
 }
-
 export interface CustomTheme {
   id: string;
   name: string;
   tokens: ThemeTokens;
 }
-
 export interface AppSettings {
   geminiApiKey: string;
   geminiModel: string;
@@ -115,28 +94,23 @@ export interface AppSettings {
   customThemes?: CustomTheme[];
   loadout: LoadoutConfig;
 }
-
 export interface LyricsLine {
   timeMs: number;
   text: string;
 }
-
 export interface LyricsResult {
   found: boolean;
   instrumental?: boolean;
   synced: LyricsLine[];
   plain?: string[];
 }
-
 export type PowerModeLabel = 'Power Saver' | 'Balanced' | 'Best Performance';
-
 export interface PowerStatus {
   hasBattery: boolean;
   percent: number;
   charging: boolean;
   powerMode: PowerModeLabel;
 }
-
 export interface QuickTogglesState {
   wifi: boolean;
   wifiSsid?: string;
@@ -144,13 +118,11 @@ export interface QuickTogglesState {
   nightLight: boolean;
   focus: boolean;
 }
-
 export interface SystemHudState {
   kind: 'volume' | 'brightness';
   value: number;
   muted?: boolean;
 }
-
 export interface ShelfFile {
   id: string;
   name: string;
@@ -158,7 +130,6 @@ export interface ShelfFile {
   iconDataUrl?: string | null;
   previewText?: string | null;
 }
-
 export interface MediaSessionInfo {
   active: boolean;
   title?: string;
@@ -169,7 +140,6 @@ export interface MediaSessionInfo {
   duration?: number;
   thumbnail?: string | null;
 }
-
 declare global {
   interface Window {
     electronAPI?: {
@@ -186,8 +156,6 @@ declare global {
       seekMedia: (seconds: number) => void;
       onMediaSessionUpdate: (cb: (info: MediaSessionInfo) => void) => () => void;
       getAppIcon: (target: string) => Promise<string | null>;
-
-      // Phase 2: Clipboard
       getClipboardHistory: () => Promise<ClipboardItem[]>;
       copyClipboardItem: (text: string) => Promise<void>;
       pasteClipboardItem: (text: string) => Promise<void>;
@@ -197,53 +165,58 @@ declare global {
       clearClipboardHistory: () => Promise<ClipboardItem[]>;
       onClipboardUpdate: (cb: (items: ClipboardItem[]) => void) => () => void;
       onOpenClipboardSearch: (cb: () => void) => () => void;
-
-      // Phase 2: Stats
       getSystemStats: () => Promise<SystemStats>;
       onStatsUpdate: (cb: (stats: SystemStats) => void) => () => void;
       getPowerStatus: () => Promise<PowerStatus>;
-      setPowerMode: (mode: PowerModeLabel) => Promise<{ ok: boolean; status: PowerStatus; error?: string }>;
-
-      // Phase 2: Apps
+      setPowerMode: (mode: PowerModeLabel) => Promise<{
+        ok: boolean;
+        status: PowerStatus;
+        error?: string;
+      }>;
       getApps: () => Promise<PinnedApp[]>;
-      addApp: (app: { name: string; target: string }) => Promise<PinnedApp[]>;
+      addApp: (app: {
+        name: string;
+        target: string;
+      }) => Promise<PinnedApp[]>;
       removeApp: (id: string) => Promise<PinnedApp[]>;
-      launchApp: (target: string) => Promise<{ ok: boolean; error?: string }>;
-
-      // Phase 2: Autostart
+      launchApp: (target: string) => Promise<{
+        ok: boolean;
+        error?: string;
+      }>;
       getAutostartItems: () => Promise<AutostartItem[]>;
       toggleAutostartItem: (id: string) => Promise<AutostartItem[]>;
-
-      // Phase 2: Wallpaper
-      getWallpapers: () => Promise<{ items: WallpaperItem[]; activePath: string }>;
-      setWallpaperPath: (filePath: string) => Promise<{ ok: boolean; error?: string }>;
-      pickCustomWallpaper: () => Promise<{ items: WallpaperItem[]; activePath: string } | null>;
-
-      // Phase 5: Display Drag & Snap
+      getWallpapers: () => Promise<{
+        items: WallpaperItem[];
+        activePath: string;
+      }>;
+      setWallpaperPath: (filePath: string) => Promise<{
+        ok: boolean;
+        error?: string;
+      }>;
+      pickCustomWallpaper: () => Promise<{
+        items: WallpaperItem[];
+        activePath: string;
+      } | null>;
       resizeIslandWindow: (width: number, height: number) => void;
       onIslandBlur: (cb: () => void) => () => void;
       moveIslandWindow: (dx: number) => void;
       snapIslandWindow: () => void;
-
-      // Phase 5: Background Timer
       timerGetState: () => Promise<TimerState>;
       timerStart: () => Promise<TimerState>;
       timerPause: () => Promise<TimerState>;
       timerReset: () => Promise<TimerState>;
       timerSwitchMode: (mode: 'focus' | 'break') => Promise<TimerState>;
       onTimerTick: (cb: (state: TimerState) => void) => () => void;
-
-      // Phase 6: Synced Lyrics, Fullscreen Auto-Hide & Display Scaling
       getLyrics: (payload: {
         title: string;
         artist: string;
         duration?: number;
       }) => Promise<LyricsResult>;
       onFullscreenChange: (cb: (hidden: boolean) => void) => () => void;
-      onDisplayMetrics: (cb: (metrics: { width: number }) => void) => () => void;
+      onDisplayMetrics: (cb: (metrics: {
+        width: number;
+      }) => void) => () => void;
       onWallpaperUpdated: (cb: () => void) => () => void;
-
-      // Phase 7: Inline Volume/Brightness HUD & File Shelf
       onSystemHudUpdate: (cb: (hud: SystemHudState) => void) => () => void;
       getFilePath: (file: File) => string;
       getShelfFiles: () => Promise<ShelfFile[]>;
@@ -254,35 +227,51 @@ declare global {
       startShelfDrag: (filePath: string) => void;
       getLoginItem: () => Promise<boolean>;
       setLoginItem: (openAtLogin: boolean) => Promise<boolean>;
-      resetWindowAndConfig: () => Promise<{ ok: boolean; settings?: AppSettings }>;
-
-      // Phase 3: Settings & Gemini Vision
+      resetWindowAndConfig: () => Promise<{
+        ok: boolean;
+        settings?: AppSettings;
+      }>;
       getSettings: () => Promise<AppSettings>;
       saveSettings: (settings: Partial<AppSettings>) => Promise<AppSettings>;
       askGeminiVision: (payload: {
         prompt: string;
         imageDataUrl?: string | null;
-      }) => Promise<{ ok: boolean; text?: string; error?: string }>;
-
-      // Phase 4: Voice, Function Calling & Scheduler
+      }) => Promise<{
+        ok: boolean;
+        text?: string;
+        error?: string;
+      }>;
       onVoiceHotkeyToggle: (cb: () => void) => () => void;
       processVoiceAudio: (payload: {
         audioBase64: string;
         mimeType: string;
-      }) => Promise<{ ok: boolean; status?: string; transcript?: string; error?: string }>;
-      runTextCommand: (text: string) => Promise<{ ok: boolean; status?: string; error?: string }>;
+      }) => Promise<{
+        ok: boolean;
+        status?: string;
+        transcript?: string;
+        error?: string;
+      }>;
+      runTextCommand: (text: string) => Promise<{
+        ok: boolean;
+        status?: string;
+        error?: string;
+      }>;
       getQuickToggles: () => Promise<QuickTogglesState>;
-      toggleQuickControl: (
-        key: keyof QuickTogglesState
-      ) => Promise<{
+      toggleQuickControl: (key: keyof QuickTogglesState) => Promise<{
         ok: boolean;
         state: QuickTogglesState;
         openedSettings?: boolean;
         error?: string;
       }>;
-      toggleDarkMode: (enabled: boolean) => Promise<{ ok: boolean; status: string }>;
+      toggleDarkMode: (enabled: boolean) => Promise<{
+        ok: boolean;
+        status: string;
+      }>;
       getTasks: () => Promise<TodoItem[]>;
-      addTask: (payload: { text: string; dueTime?: string }) => Promise<TodoItem[]>;
+      addTask: (payload: {
+        text: string;
+        dueTime?: string;
+      }) => Promise<TodoItem[]>;
       toggleTask: (id: string) => Promise<TodoItem[]>;
       deleteTask: (id: string) => Promise<TodoItem[]>;
       onTasksUpdate: (cb: (tasks: TodoItem[]) => void) => () => void;
