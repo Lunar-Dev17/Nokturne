@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { BellOff, Bluetooth, Check, Clock, Moon, Pause, Play, Plus, RotateCcw, Trash2, Wifi, } from 'lucide-react';
+import { ArrowUpRight, BellOff, Bluetooth, Check, Clock, Moon, Pause, Play, Plus, RotateCcw, Trash2, Wifi, } from 'lucide-react';
 import { QuickTogglesState, TimerState, TodoItem } from '../../types';
-export function TodayTab() {
+export function TodayTab({ onCollapse }: { onCollapse?: () => void }) {
   const [now, setNow] = useState(new Date());
   const [todos, setTodos] = useState<TodoItem[]>([]);
   const [newTodo, setNewTodo] = useState('');
@@ -117,17 +117,12 @@ export function TodayTab() {
       const res = await window.electronAPI?.toggleQuickControl(key);
       if (res?.state)
         setToggles(res.state);
-      if (res?.error) {
+      if (res?.ok) {
+        onCollapse?.();
+      }
+      else if (res?.error) {
         setToggleFeedback(res.error);
         setTimeout(() => setToggleFeedback(null), 2600);
-      }
-      else if (res?.openedSettings) {
-        setToggleFeedback('Opened Windows settings');
-        setTimeout(() => setToggleFeedback(null), 2000);
-      }
-      else if (res?.ok) {
-        setToggleFeedback('Updated');
-        setTimeout(() => setToggleFeedback(null), 1400);
       }
     }
     catch {
@@ -212,12 +207,15 @@ export function TodayTab() {
         {quickTiles.map((tile) => {
           const Icon = tile.icon;
           const active = toggles[tile.key];
-          return (<button key={tile.key} disabled={toggleBusy === tile.key} onClick={() => handleQuickToggle(tile.key)} className={`rounded-2xl p-2.5 text-left transition-colors border disabled:opacity-60 ${active
-            ? 'bg-white/[0.08] border-white/[0.14] text-white hover:bg-white/[0.11]'
-            : 'bg-[#121216] border-white/[0.06] text-zinc-400 hover:bg-white/[0.05]'}`}>
+          return (<button key={tile.key} disabled={toggleBusy === tile.key} onClick={() => handleQuickToggle(tile.key)} title={`Open Windows ${tile.label} settings`} className={`group rounded-2xl p-2.5 text-left transition-colors border disabled:opacity-60 ${active
+            ? 'bg-white/[0.08] border-white/[0.14] text-white hover:bg-white/[0.11] hover:border-white/[0.24]'
+            : 'bg-[#121216] border-white/[0.06] text-zinc-400 hover:bg-white/[0.05] hover:border-white/[0.18]'}`}>
             <div className="flex items-center justify-between mb-1.5">
               <Icon className={`w-3.5 h-3.5 ${active ? 'text-zinc-100' : 'text-zinc-500'}`} />
-              <span className={`w-1.5 h-1.5 rounded-full ${active ? 'bg-zinc-100' : 'bg-zinc-700'}`} />
+              <div className="flex items-center gap-1">
+                <ArrowUpRight className="w-2.5 h-2.5 opacity-0 group-hover:opacity-70 transition-opacity" />
+                <span className={`w-1.5 h-1.5 rounded-full ${active ? 'bg-zinc-100' : 'bg-zinc-700'}`} />
+              </div>
             </div>
             <div className="text-[11px] font-medium tracking-tight leading-tight">
               {tile.label}

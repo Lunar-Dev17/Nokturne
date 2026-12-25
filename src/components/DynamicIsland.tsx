@@ -769,13 +769,20 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
         : 'var(--lunar-radius, 20px)',
       borderLeft: isDraggingFile
         ? '1px solid var(--lunar-accent, #f4f4f5)'
-        : '1px solid var(--lunar-border, rgba(255, 255, 255, 0.16))',
+        : effectiveMode === 'idle'
+          ? '1px solid transparent'
+          : '1px solid var(--lunar-border, rgba(255, 255, 255, 0.16))',
       borderRight: isDraggingFile
         ? '1px solid var(--lunar-accent, #f4f4f5)'
-        : '1px solid var(--lunar-border, rgba(255, 255, 255, 0.16))',
+        : effectiveMode === 'idle'
+          ? '1px solid transparent'
+          : '1px solid var(--lunar-border, rgba(255, 255, 255, 0.16))',
       borderBottom: isDraggingFile
         ? '1px solid var(--lunar-accent, #f4f4f5)'
-        : '1px solid var(--lunar-border, rgba(255, 255, 255, 0.16))',
+        : effectiveMode === 'idle'
+          ? '1px solid transparent'
+          : '1px solid var(--lunar-border, rgba(255, 255, 255, 0.16))',
+      transition: 'border-color 180ms ease',
     }} onMouseEnter={handlePointerEnter} onMouseLeave={handlePointerLeave} onMouseDown={handleNotchMouseDown} onDragEnter={handleDragEnter} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop} onWheel={handleWheel} onClick={() => {
       if (dragMovedRef.current) {
         dragMovedRef.current = false;
@@ -792,10 +799,11 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
         background: 'linear-gradient(90deg, transparent, var(--lunar-accent, #f4f4f5), transparent)',
       }} className="pointer-events-none absolute top-0 left-0 w-1/2 h-[2px] opacity-80" />)}
       <AnimatePresence initial={false}>
-        {effectiveMode === 'idle' && (<motion.div key="idle" {...CONTENT_FADE} style={{
-          width: Math.round((statusChip ? 236 : isSplitActivity ? 288 : isPlaying ? 244 : 220) * displayScale),
-          height: Math.round(40 * displayScale),
-        }} className="absolute top-0 left-1/2 -translate-x-1/2 px-4 flex items-center justify-between gap-2.5 whitespace-nowrap">
+        {effectiveMode === 'idle' && (<motion.div key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.12, delay: 0.08, ease: 'easeOut' } }} exit={{ opacity: 0, transition: { duration: 0.01 } }} className="absolute top-0 left-0 pointer-events-none overflow-hidden whitespace-nowrap">
+          <div style={{
+            width: Math.round((statusChip ? 236 : isSplitActivity ? 288 : isPlaying ? 244 : 220) * displayScale),
+            height: Math.round(40 * displayScale),
+          }} className="relative px-4 flex items-center justify-between gap-2.5 shrink-0">
           {statusChip ? (<motion.div key={statusChip} initial={{ opacity: 0, scale: 0.88 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 460, damping: 24 }} className="w-full flex items-center justify-center gap-2">
             {statusChip.toLowerCase().includes('pasted') ? (<>
               <LunarOrb size="sm" mood="success" burstKey={sparkKey} />
@@ -827,7 +835,12 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
             </div>
           </>) : (<>
             <div className="flex items-center gap-2.5 min-w-0">
-              {isPlaying && media.thumbnail && !thumbFailed ? (<img src={media.thumbnail} alt={media.title || 'Cover'} onError={() => setThumbFailed(true)} className="w-6 h-6 rounded-md object-cover shrink-0" />) : (<LunarOrb size="sm" mood={idleMood} burstKey={sparkKey} />)}
+              {isPlaying && media.thumbnail && !thumbFailed ? (<img src={media.thumbnail} alt={media.title || 'Cover'} onError={() => setThumbFailed(true)} className="w-6 h-6 rounded-md object-cover shrink-0" />) : (<>
+                <div style={{ position: 'absolute', left: 16, top: '50%', transform: 'translateY(-50%)' }}>
+                  <LunarOrb size="sm" mood={idleMood} burstKey={sparkKey} />
+                </div>
+                <span className="w-4 shrink-0" />
+              </>)}
               <span className="text-xs font-medium tracking-tight text-white/95 truncate">
                 {isPlaying && media.title ? media.title : 'Lunar'}
               </span>
@@ -849,6 +862,7 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
               <AudioEqualizer active={isPlaying} />
             </div>
           </>)}
+          </div>
         </motion.div>)}
 
         {effectiveMode === 'thinking' && (<motion.div key="thinking" {...CONTENT_FADE} className="absolute inset-0 w-full h-full px-4 flex items-center justify-between">
@@ -1127,7 +1141,12 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
             <AnimatePresence mode="wait" custom={tabDirection}>
               <motion.div key={activeTab} custom={tabDirection} variants={TAB_SLIDE_VARIANTS} initial="enter" animate="center" exit="exit" transition={{ duration: 0.16, ease: 'easeOut' }} className="w-full h-full">
                 {activeTab === 'island' && (<IslandTab media={media} circleCapture={circleCapture} onClearCapture={() => setCircleCapture(null)} isListening={isListening} isThinking={isThinking} onToggleVoice={toggleVoiceRecording} onBusyChange={setAiBusy} onOptimisticPlayPause={handleOptimisticPlayPause} externalPrompt={externalPrompt} />)}
-                {activeTab === 'today' && <TodayTab />}
+                {activeTab === 'today' && <TodayTab onCollapse={() => {
+                  playCollapse();
+                  setIsHovered(false);
+                  setMode('idle');
+                  onMouseLeave();
+                }} />}
                 {activeTab === 'stats' && <StatsTab />}
                 {activeTab === 'clipboard' && (<ClipboardTab focusTrigger={clipboardFocusKey} onQuickPaste={() => {
                   setMode('idle');

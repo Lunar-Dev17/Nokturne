@@ -439,10 +439,14 @@ function sampleNetworkFallback(): Promise<{
       '-NoProfile',
       '-NonInteractive',
       '-Command',
-      "try { $s = Get-NetAdapterStatistics | Measure-Object -Property ReceivedBytes,SentBytes -Sum; @{ rx = $s[0].Sum; tx = $s[1].Sum } | ConvertTo-Json -Compress } catch { '' }",
-    ], { windowsHide: true, timeout: 2200 }, (err, stdout) => {
-      if (err || !stdout)
+      "try { $a = Get-NetAdapterStatistics | Where-Object { $_.ReceivedBytes -gt 0 -or $_.SentBytes -gt 0 }; $rx = ($a | Measure-Object -Property ReceivedBytes -Sum).Sum; $tx = ($a | Measure-Object -Property SentBytes -Sum).Sum; @{ rx = [double]$rx; tx = [double]$tx } | ConvertTo-Json -Compress } catch { Write-Error $_; '' }",
+    ], { windowsHide: true, timeout: 2200 }, (err, stdout, stderr) => {
+      if (err || !stdout) {
+        if (err || stderr) {
+          console.error('[Lunar Stats] sampleNetworkFallback error:', err?.message || stderr);
+        }
         return resolve(null);
+      }
       try {
         const parsed = JSON.parse(stdout.trim()) as {
           rx?: number;
@@ -460,11 +464,12 @@ function sampleNetworkFallback(): Promise<{
         const txSec = Math.max(0, tx - prevNetSample.tx) / dtSec;
         prevNetSample = { rx, tx, ts: now };
         resolve({
-          downMbps: Number(((rxSec * 8) / 1e6).toFixed(1)),
-          upMbps: Number(((txSec * 8) / 1e6).toFixed(1)),
+          downMbps: Number(((rxSec * 8) / 1e6).toFixed(2)),
+          upMbps: Number(((txSec * 8) / 1e6).toFixed(2)),
         });
       }
-      catch {
+      catch (parseErr) {
+        console.error('[Lunar Stats] sampleNetworkFallback parse error:', parseErr);
         resolve(null);
       }
     });
@@ -1364,109 +1369,27 @@ Write-Output "$proc | $($sb.ToString())"
     });
   });
   ipcMain.handle('quick-toggles:get', () => readQuickToggles());
+  const SETTINGS_URIS: Partial<Record<keyof QuickTogglesState, string>> = {
+    wifi: 'ms-settings:network-wifi',
+    bluetooth: 'ms-settings:bluetooth',
+    nightLight: 'ms-settings:nightlight',
+    focus: 'ms-settings:notifications',
+  };
   ipcMain.handle('quick-toggles:toggle', async (_event, key: keyof QuickTogglesState) => {
-    if (key === 'nightLight') {
-      await shell.openExternal('ms-settings:nightlight');
+    const uri = SETTINGS_URIS[key];
+    if (!uri) {
+      const state = await readQuickToggles();
+      return { ok: false, state, error: 'Unknown settings target' };
+    }
+    try {
+      await shell.openExternal(uri);
       const state = await readQuickToggles();
       return { ok: true, state, openedSettings: true };
-    }
-    if (key === 'focus') {
-      const current = await readQuickToggles();
-      const nextVal = current.focus ? 1 : 0;
-      const ps = `
-          try {
-            $p = 'HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings'
-            if (-not (Test-Path $p)) { New-Item -Path $p -Force -ErrorAction Stop | Out-Null }
-            Set-ItemProperty -Path $p -Name 'NOC_GLOBAL_SETTING_TOASTS_ENABLED' -Value ${nextVal} -Type DWord -ErrorAction Stop
-            Write-Output 'OK'
-          } catch {
-            Write-Output 'FALLBACK'
-          }
-        `;
-      const outcome = await new Promise<'ok' | 'fallback'>((resolve) => {
-        execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 3000 }, (_err, stdout) => {
-          resolve((stdout || '').trim() === 'OK' ? 'ok' : 'fallback');
-        });
-      });
-      if (outcome === 'fallback') {
-        await shell.openExternal('ms-settings:notifications');
-        const state = await readQuickToggles();
-        return { ok: true, state, openedSettings: true };
-      }
+    } catch (err) {
+      console.error('[Lunar QuickToggles] openExternal error:', err);
       const state = await readQuickToggles();
-      return { ok: true, state };
+      return { ok: false, state, error: 'Could not open Windows Settings' };
     }
-    if (key === 'wifi') {
-      const result = await new Promise<{
-        ok: boolean;
-        error?: string;
-      }>((resolve) => {
-        const ps = `
-            try {
-              $a = Get-NetAdapter | Where-Object { $_.InterfaceDescription -match 'Wi-Fi|Wireless|802\\.11' -or $_.Name -match 'Wi-Fi|WLAN' } | Select-Object -First 1
-              if (-not $a) { Write-Output 'NO_ADAPTER'; exit 0 }
-              if ($a.Status -eq 'Up') {
-                Disable-NetAdapter -Name $a.Name -Confirm:$false -ErrorAction Stop
-              } else {
-                Enable-NetAdapter -Name $a.Name -Confirm:$false -ErrorAction Stop
-              }
-              Write-Output 'OK'
-            } catch {
-              Write-Output "ERR:$($_.Exception.Message)"
-            }
-          `;
-        execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 4500 }, (_err, stdout) => {
-          const out = (stdout || '').trim();
-          if (out === 'OK')
-            resolve({ ok: true });
-          else if (out === 'NO_ADAPTER')
-            resolve({ ok: false, error: 'No Wi-Fi adapter found' });
-          else if (out.toLowerCase().includes('access') || out.toLowerCase().includes('denied') || out.toLowerCase().includes('permission')) {
-            resolve({ ok: false, error: 'Admin required for Wi-Fi toggle' });
-          }
-          else {
-            resolve({ ok: false, error: 'Wi-Fi toggle blocked' });
-          }
-        });
-      });
-      const state = await readQuickToggles();
-      return { ...result, state };
-    }
-    const btRes = await new Promise<{
-      ok: boolean;
-      openedSettings?: boolean;
-    }>((resolve) => {
-      const ps = `
-          try {
-            Add-Type -AssemblyName System.Runtime.WindowsRuntime
-            $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation\`1' })[0]
-            $null = [Windows.Devices.Radios.Radio,Windows.System.Devices,ContentType=WindowsRuntime]
-            $op = [Windows.Devices.Radios.Radio]::GetRadiosAsync()
-            $task = $asTaskGeneric.MakeGenericMethod([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]]).Invoke($null, @($op))
-            $radios = $task.Result
-            $r = $radios | Where-Object { $_.Kind -eq 'Bluetooth' } | Select-Object -First 1
-            if (-not $r) { Write-Output 'FALLBACK'; exit 0 }
-            $target = if ($r.State -eq 'On') { [Windows.Devices.Radios.RadioState]::Off } else { [Windows.Devices.Radios.RadioState]::On }
-            $setOp = $r.SetStateAsync($target)
-            $setTask = $asTaskGeneric.MakeGenericMethod([Windows.Devices.Radios.RadioAccessStatus]).Invoke($null, @($setOp))
-            $status = $setTask.Result
-            if ($status -eq 'Allowed') { Write-Output 'OK' } else { Write-Output 'FALLBACK' }
-          } catch {
-            Write-Output 'FALLBACK'
-          }
-        `;
-      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], { windowsHide: true, timeout: 4500 }, async (_err, stdout) => {
-        if ((stdout || '').trim() === 'OK') {
-          resolve({ ok: true });
-        }
-        else {
-          await shell.openExternal('ms-settings:bluetooth');
-          resolve({ ok: true, openedSettings: true });
-        }
-      });
-    });
-    const state = await readQuickToggles();
-    return { ...btRes, state };
   });
   ipcMain.handle('tasks-get', () => store.get('tasks'));
   ipcMain.handle('tasks-add', (_event, payload: {
