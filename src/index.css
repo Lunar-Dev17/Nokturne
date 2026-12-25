@@ -1,0 +1,54 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --lunar-bg: #08080c;
+  --lunar-surface: #121216;
+  --lunar-border: rgba(255, 255, 255, 0.16);
+  --lunar-accent: #f4f4f5;
+  --lunar-text: #f4f4f5;
+  --lunar-text-muted: #a1a1aa;
+  --lunar-radius: 20px;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    background: transparent !important;
+    background-color: transparent !important;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    color: #f4f4f5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  *::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.obsidian-glass {
+  background-color: var(--lunar-bg, #08080c);
+  border-left: 1px solid var(--lunar-border, rgba(255, 255, 255, 0.16));
+  border-right: 1px solid var(--lunar-border, rgba(255, 255, 255, 0.16));
+  border-bottom: 1px solid var(--lunar-border, rgba(255, 255, 255, 0.16));
+}
+
+.lunar-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.lunar-scroll::-webkit-scrollbar {
+  display: none;
+}
