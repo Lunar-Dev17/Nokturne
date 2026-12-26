@@ -228,17 +228,17 @@ export function TodayTab({ onCollapse }: { onCollapse?: () => void }) {
       </div>
       {toggleFeedback && (<div className="text-[10px] text-amber-300 px-1 truncate">{toggleFeedback}</div>)}
 
-      <div className="flex-1 min-h-0 bg-white/[0.03] rounded-2xl p-3 flex flex-col">
+      <div className="flex-1 min-h-0 bg-[#121216] border border-white/[0.08] rounded-2xl p-3 flex flex-col">
         <form onSubmit={addTodo} className="flex items-center gap-2 mb-2">
-          <input type="text" value={newTodo} onChange={(e) => setNewTodo(e.target.value)} placeholder="Add task or reminder..." className="flex-1 bg-white/[0.04] focus:bg-white/[0.06] rounded-xl px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none transition-colors" />
-          <input type="time" value={dueTime} onChange={(e) => setDueTime(e.target.value)} title="Optional reminder time" className="bg-white/[0.04] rounded-xl px-2 py-1.5 text-[11px] text-zinc-300 focus:outline-none" />
-          <button type="submit" className="p-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-zinc-200 transition-colors">
+          <input type="text" value={newTodo} onChange={(e) => setNewTodo(e.target.value)} placeholder="Add task or reminder..." className="flex-1 bg-white/[0.04] focus:bg-white/[0.07] rounded-xl px-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none transition-colors" />
+          <input type="time" value={dueTime} onChange={(e) => setDueTime(e.target.value)} title="Optional reminder time" className="bg-white/[0.04] rounded-xl px-2 py-1.5 text-[11px] text-zinc-300 focus:outline-none tabular-nums" />
+          <button type="submit" className="p-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] active:scale-[0.96] text-zinc-200 transition-[background-color,transform]">
             <Plus className="w-4 h-4" />
           </button>
         </form>
 
-        <div className="flex-1 overflow-y-auto lunar-scroll space-y-1.5">
-          {todos.map((todo) => (<div key={todo.id} className="flex items-center justify-between px-3 py-1.5 rounded-xl bg-white/[0.03] hover:bg-white/[0.07] group transition-colors">
+        <div className="flex-1 overflow-y-auto lunar-scroll divide-y divide-white/[0.05]">
+          {todos.map((todo) => (<div key={todo.id} className="flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-white/[0.04] group transition-colors">
             <button onClick={async () => {
               const updated = await window.electronAPI?.toggleTask(todo.id);
               if (updated)

@@ -80,6 +80,42 @@ export interface CustomTheme {
   name: string;
   tokens: ThemeTokens;
 }
+export type UserProfile = 'standard' | 'developer';
+
+export interface AgentCheckerConfig {
+  processCheckEnabled: boolean;
+  processExitAlert: boolean;
+  logFilePath: string;
+  quietTimeoutSec: number;
+  soundAlert: boolean;
+  customKeywords: string[];
+}
+
+export interface ActiveAgentGroup {
+  id: string;
+  label: string;
+  count: number;
+}
+
+export interface AgentAlert {
+  id: string;
+  kind: 'done' | 'error';
+  title: string;
+  detail: string;
+  timestamp: number;
+}
+
+export interface AgentCheckerState {
+  enabled: boolean;
+  activeAgents: ActiveAgentGroup[];
+  watchingLog: boolean;
+  watchKind: 'none' | 'file' | 'folder';
+  logFilePath: string;
+  lastPollAt: number | null;
+  lastActivityAt: number | null;
+  latestAlert: AgentAlert | null;
+}
+
 export interface AppSettings {
   geminiApiKey: string;
   geminiModel: string;
@@ -92,6 +128,10 @@ export interface AppSettings {
   customDictionary: string[];
   activeThemeId?: string;
   customThemes?: CustomTheme[];
+  hasCompletedOnboarding?: boolean;
+  userProfile?: UserProfile;
+  launchOnStartup?: boolean;
+  agentChecker?: AgentCheckerConfig;
   loadout: LoadoutConfig;
 }
 export interface LyricsLine {
@@ -231,6 +271,18 @@ declare global {
         ok: boolean;
         settings?: AppSettings;
       }>;
+      completeOnboarding: (payload: {
+        userProfile: UserProfile;
+        launchOnStartup: boolean;
+      }) => Promise<AppSettings>;
+      replayOnboarding: () => Promise<void>;
+      getAgentCheckerState: () => Promise<AgentCheckerState>;
+      dismissAgentAlert: () => Promise<AgentCheckerState>;
+      testAgentAlert: () => Promise<{ ok: boolean; state: AgentCheckerState }>;
+      pickAgentLogFile: () => Promise<string | null>;
+      pickAgentFolder: () => Promise<string | null>;
+      openIssueReport: () => Promise<boolean>;
+      onAgentCheckerUpdate: (cb: (state: AgentCheckerState) => void) => () => void;
       getSettings: () => Promise<AppSettings>;
       saveSettings: (settings: Partial<AppSettings>) => Promise<AppSettings>;
       askGeminiVision: (payload: {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Check, Copy, KeyRound, Keyboard, Palette, Plus, RotateCcw, Sparkles, Trash2, X } from 'lucide-react';
-import { CustomTheme, LoadoutConfig, ThemeTokens } from '../../types';
+import { Bot, Bug, Check, Copy, ExternalLink, FolderOpen, KeyRound, Keyboard, Palette, Plus, RotateCcw, Sparkles, Trash2, X } from 'lucide-react';
+import { AgentCheckerConfig, AgentCheckerState, CustomTheme, LoadoutConfig, ThemeTokens, UserProfile } from '../../types';
 import { setSoundEnabled } from '../../utils/sound';
 import { applyThemeTokens, CHRISTMAS_PRESET, DEFAULT_THEME_TOKENS, formatBorderRgba, parseBorderRgba, resolveThemeTokens, } from '../../utils/theme';
 import { LunarOrb } from '../LunarOrb';
@@ -49,7 +49,7 @@ const SLOT_META: {
       posClass: 'bottom-2 right-16',
     },
   ];
-export function SettingsTab() {
+export function SettingsTab({ onCollapse }: { onCollapse?: () => void }) {
   const [subTab, setSubTab] = useState<'loadout' | 'api' | 'theme'>('loadout');
   const [selectedSlot, setSelectedSlot] = useState<SlotKey>('soul');
   const [loadout, setLoadout] = useState<LoadoutConfig>({
@@ -71,6 +71,18 @@ export function SettingsTab() {
   const [newWord, setNewWord] = useState('');
   const [saved, setSaved] = useState(false);
   const [launchAtStartup, setLaunchAtStartup] = useState(false);
+  const [userProfile, setUserProfile] = useState<UserProfile>('standard');
+  const [agentChecker, setAgentChecker] = useState<AgentCheckerConfig>({
+    processCheckEnabled: true,
+    processExitAlert: true,
+    logFilePath: '',
+    quietTimeoutSec: 10,
+    soundAlert: true,
+    customKeywords: [],
+  });
+  const [newAgentKw, setNewAgentKw] = useState('');
+  const [agentTestFeedback, setAgentTestFeedback] = useState(false);
+  const [agentDiag, setAgentDiag] = useState<AgentCheckerState | null>(null);
   const [resetDone, setResetDone] = useState(false);
   const [activeThemeId, setActiveThemeId] = useState<string>('default');
   const [customThemes, setCustomThemes] = useState<CustomTheme[]>([]);
@@ -92,6 +104,19 @@ export function SettingsTab() {
       setAutoHideFullscreen(s.autoHideFullscreen ?? true);
       setUiSounds(s.uiSounds ?? true);
       setDictationMode(s.dictationMode || 'smart');
+      setUserProfile(s.userProfile === 'developer' ? 'developer' : 'standard');
+      if (s.agentChecker) {
+        setAgentChecker({
+          processCheckEnabled: s.agentChecker.processCheckEnabled ?? true,
+          processExitAlert: s.agentChecker.processExitAlert ?? true,
+          logFilePath: s.agentChecker.logFilePath || '',
+          quietTimeoutSec: s.agentChecker.quietTimeoutSec ?? 10,
+          soundAlert: s.agentChecker.soundAlert ?? true,
+          customKeywords: Array.isArray(s.agentChecker.customKeywords)
+            ? s.agentChecker.customKeywords
+            : [],
+        });
+      }
       if (Array.isArray(s.customDictionary))
         setCustomDictionary(s.customDictionary);
       if (s.loadout)
@@ -102,6 +127,13 @@ export function SettingsTab() {
       setCustomThemes(cThemes);
       setDraftTokens(resolveThemeTokens(tid, cThemes));
     });
+    window.electronAPI?.getAgentCheckerState().then((st) => {
+      if (st) setAgentDiag(st);
+    });
+    const unsubAgent = window.electronAPI?.onAgentCheckerUpdate((st) => {
+      if (st) setAgentDiag(st);
+    });
+    return () => unsubAgent?.();
   }, []);
   const handleSave = async () => {
     await window.electronAPI?.saveSettings({
@@ -159,6 +191,12 @@ export function SettingsTab() {
     setThemeName('');
     activateTheme(id, nextTheme.tokens, nextList);
   };
+  const updateAgentChecker = (partial: Partial<AgentCheckerConfig>) => {
+    const next = { ...agentChecker, ...partial };
+    setAgentChecker(next);
+    window.electronAPI?.saveSettings({ agentChecker: next });
+  };
+
   const activeMeta = SLOT_META.find((s) => s.key === selectedSlot)!;
   return (<div className="h-full flex flex-col gap-2.5">
 
@@ -365,22 +403,10 @@ export function SettingsTab() {
           </select>
         </div>
         <div className="flex items-center gap-2">
-          <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="Paste your Gemini API key..." className="flex-1 bg-white/[0.04] focus:bg-white/[0.07] rounded-xl px-3 py-1.5 text-xs text-zinc-100 focus:outline-none transition-colors" />
-          <button onClick={handleSave} className="px-3.5 py-1.5 rounded-xl bg-white/[0.12] border border-white/[0.14] text-zinc-100 text-xs font-medium hover:bg-white/[0.18] transition-colors flex items-center gap-1">
+          <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder="Paste your Gemini API key..." className="flex-1 bg-[#121216] border border-white/[0.08] focus:border-white/[0.18] rounded-xl px-3 py-1.5 text-xs text-zinc-100 focus:outline-none transition-colors" />
+          <button onClick={handleSave} className="px-3.5 py-1.5 rounded-xl bg-white/[0.12] border border-white/[0.14] text-zinc-100 text-xs font-medium hover:bg-white/[0.18] active:scale-[0.96] transition-[background-color,transform] flex items-center gap-1">
             {saved ? <Check className="w-3.5 h-3.5" /> : null}
             {saved ? 'Saved' : 'Save'}
-          </button>
-        </div>
-
-        <div className="mt-2 flex items-center justify-between bg-white/[0.04] rounded-xl px-3 py-2">
-          <span className="text-xs text-zinc-300">Subtle UI sound feedback</span>
-          <button onClick={() => {
-            const next = !uiSounds;
-            setUiSounds(next);
-            setSoundEnabled(next);
-            window.electronAPI?.saveSettings({ uiSounds: next });
-          }} className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center border border-white/[0.10] ${uiSounds ? 'bg-zinc-200' : 'bg-[#121216]'}`}>
-            <motion.div layout transition={{ type: 'spring', stiffness: 500, damping: 32 }} className={`w-4 h-4 rounded-full shadow ${uiSounds ? 'ml-auto bg-zinc-950' : 'ml-0 bg-zinc-500'}`} />
           </button>
         </div>
       </div>
@@ -527,6 +553,43 @@ export function SettingsTab() {
         </div>
 
         <div className="mt-2 flex items-center justify-between bg-white/[0.04] rounded-xl px-3 py-2">
+          <div>
+            <div className="text-xs text-zinc-300">Usage Mode</div>
+            <div className="text-[10px] text-zinc-500">
+              Developer enables AI agent monitoring & alerts
+            </div>
+          </div>
+          <div className="flex items-center gap-1 bg-white/[0.05] p-0.5 rounded-full">
+            <button
+              onClick={() => {
+                setUserProfile('standard');
+                window.electronAPI?.saveSettings({ userProfile: 'standard' });
+              }}
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-colors ${
+                userProfile === 'standard'
+                  ? 'bg-white/[0.14] text-white'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              Standard
+            </button>
+            <button
+              onClick={() => {
+                setUserProfile('developer');
+                window.electronAPI?.saveSettings({ userProfile: 'developer' });
+              }}
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-colors ${
+                userProfile === 'developer'
+                  ? 'bg-white/[0.14] text-white'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              Developer
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-2 flex items-center justify-between bg-white/[0.04] rounded-xl px-3 py-2">
           <span className="text-xs text-zinc-300">Launch at Windows startup</span>
           <button onClick={async () => {
             const next = !launchAtStartup;
@@ -536,6 +599,253 @@ export function SettingsTab() {
               setLaunchAtStartup(actual);
           }} className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center border border-white/[0.10] ${launchAtStartup ? 'bg-zinc-200' : 'bg-[#121216]'}`}>
             <motion.div layout transition={{ type: 'spring', stiffness: 500, damping: 32 }} className={`w-4 h-4 rounded-full shadow ${launchAtStartup ? 'ml-auto bg-zinc-950' : 'ml-0 bg-zinc-500'}`} />
+          </button>
+        </div>
+
+        {userProfile === 'developer' && (
+          <div className="mt-2 bg-white/[0.03] border border-white/[0.08] rounded-2xl p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-xs font-medium tracking-tight text-zinc-200">
+                <Bot className="w-3.5 h-3.5 text-zinc-300" />
+                AI Agent Checker
+              </div>
+              <button
+                onClick={async () => {
+                  await window.electronAPI?.testAgentAlert();
+                  setAgentTestFeedback(true);
+                  setTimeout(() => setAgentTestFeedback(false), 1500);
+                }}
+                className="px-2.5 py-1 rounded-xl bg-[#121216] border border-white/[0.12] hover:bg-white/[0.08] text-[11px] font-medium text-zinc-200 transition-colors"
+              >
+                {agentTestFeedback ? 'Alert sent' : 'Test Alert'}
+              </button>
+            </div>
+
+            <div className="text-[10px] text-zinc-400 bg-[#121216] border border-white/[0.06] rounded-xl px-2.5 py-1.5 space-y-0.5 tabular-nums">
+              <div className="flex items-center justify-between gap-2">
+                <span>
+                  Mode: <span className="text-zinc-200">{userProfile === 'developer' ? 'Developer' : 'Standard'}</span>
+                </span>
+                <span>
+                  Last poll:{' '}
+                  <span className="text-zinc-200">
+                    {agentDiag?.lastPollAt
+                      ? new Date(agentDiag.lastPollAt).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          second: '2-digit',
+                        })
+                      : 'Pending'}
+                  </span>
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 truncate">
+                <span className="truncate">
+                  Matched:{' '}
+                  <span className="text-zinc-200">
+                    {agentDiag?.activeAgents.length
+                      ? agentDiag.activeAgents.map((a) => `${a.label} (${a.count})`).join(', ')
+                      : 'None'}
+                  </span>
+                </span>
+                <span className="shrink-0">
+                  {agentDiag?.watchKind === 'folder'
+                    ? 'Folder'
+                    : agentDiag?.watchKind === 'file'
+                    ? 'File'
+                    : 'Watch'}:{' '}
+                  <span className="text-zinc-200">
+                    {agentDiag?.lastActivityAt
+                      ? new Date(agentDiag.lastActivityAt).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          second: '2-digit',
+                        })
+                      : agentDiag?.watchingLog
+                      ? 'Active'
+                      : 'Off'}
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={agentChecker.logFilePath}
+                onChange={(e) => updateAgentChecker({ logFilePath: e.target.value })}
+                placeholder="Log file or project folder path..."
+                className="flex-1 bg-[#121216] border border-white/[0.08] rounded-xl px-2.5 py-1 text-[11px] text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+              />
+              <button
+                onClick={async () => {
+                  const chosen = await window.electronAPI?.pickAgentLogFile();
+                  if (chosen) setAgentChecker((prev) => ({ ...prev, logFilePath: chosen }));
+                }}
+                className="px-2 py-1 rounded-xl bg-[#121216] border border-white/[0.10] hover:bg-white/[0.08] text-[11px] text-zinc-200 flex items-center gap-1 shrink-0"
+              >
+                <FolderOpen className="w-3 h-3" />
+                File
+              </button>
+              <button
+                onClick={async () => {
+                  const chosen = await window.electronAPI?.pickAgentFolder();
+                  if (chosen) setAgentChecker((prev) => ({ ...prev, logFilePath: chosen }));
+                }}
+                className="px-2 py-1 rounded-xl bg-[#121216] border border-white/[0.10] hover:bg-white/[0.08] text-[11px] text-zinc-200 flex items-center gap-1 shrink-0"
+              >
+                <FolderOpen className="w-3 h-3" />
+                Folder
+              </button>
+              {agentChecker.logFilePath && (
+                <button
+                  onClick={() => updateAgentChecker({ logFilePath: '' })}
+                  className="p-1 rounded-lg text-zinc-400 hover:text-red-400"
+                  title="Clear log path"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div className="flex items-center justify-between bg-white/[0.04] rounded-xl px-3 py-1.5">
+                <span className="text-[11px] text-zinc-300">Process Check</span>
+                <button
+                  onClick={() =>
+                    updateAgentChecker({ processCheckEnabled: !agentChecker.processCheckEnabled })
+                  }
+                  className={`w-8 h-4 rounded-full p-0.5 transition-colors flex items-center border border-white/[0.10] ${
+                    agentChecker.processCheckEnabled ? 'bg-zinc-200' : 'bg-[#121216]'
+                  }`}
+                >
+                  <span
+                    className={`w-3 h-3 rounded-full ${
+                      agentChecker.processCheckEnabled ? 'ml-auto bg-zinc-950' : 'ml-0 bg-zinc-500'
+                    }`}
+                  />
+                </button>
+              </div>
+              <div className="flex items-center justify-between bg-white/[0.04] rounded-xl px-3 py-1.5">
+                <span className="text-[11px] text-zinc-300">Exit Alert</span>
+                <button
+                  onClick={() =>
+                    updateAgentChecker({ processExitAlert: !agentChecker.processExitAlert })
+                  }
+                  className={`w-8 h-4 rounded-full p-0.5 transition-colors flex items-center border border-white/[0.10] ${
+                    agentChecker.processExitAlert ? 'bg-zinc-200' : 'bg-[#121216]'
+                  }`}
+                >
+                  <span
+                    className={`w-3 h-3 rounded-full ${
+                      agentChecker.processExitAlert ? 'ml-auto bg-zinc-950' : 'ml-0 bg-zinc-500'
+                    }`}
+                  />
+                </button>
+              </div>
+              <div className="flex items-center justify-between bg-white/[0.04] rounded-xl px-3 py-1.5">
+                <span className="text-[11px] text-zinc-300">Sound Alert</span>
+                <button
+                  onClick={() => updateAgentChecker({ soundAlert: !agentChecker.soundAlert })}
+                  className={`w-8 h-4 rounded-full p-0.5 transition-colors flex items-center border border-white/[0.10] ${
+                    agentChecker.soundAlert ? 'bg-zinc-200' : 'bg-[#121216]'
+                  }`}
+                >
+                  <span
+                    className={`w-3 h-3 rounded-full ${
+                      agentChecker.soundAlert ? 'ml-auto bg-zinc-950' : 'ml-0 bg-zinc-500'
+                    }`}
+                  />
+                </button>
+              </div>
+              <div className="flex items-center justify-between bg-white/[0.04] rounded-xl px-3 py-1.5">
+                <span className="text-[11px] text-zinc-300">Quiet Timeout</span>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="number"
+                    min={3}
+                    max={60}
+                    value={agentChecker.quietTimeoutSec}
+                    onChange={(e) =>
+                      updateAgentChecker({
+                        quietTimeoutSec: Math.max(3, Math.min(60, Number(e.target.value) || 10)),
+                      })
+                    }
+                    className="w-11 bg-[#121216] border border-white/[0.08] rounded px-1.5 py-0.5 text-[11px] text-zinc-100 tabular-nums text-right focus:outline-none"
+                  />
+                  <span className="text-[10px] text-zinc-500">s</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white/[0.04] rounded-xl px-3 py-2 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] text-zinc-300">Custom Keywords</span>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const kw = newAgentKw.trim();
+                    if (!kw || agentChecker.customKeywords.includes(kw)) return;
+                    setNewAgentKw('');
+                    updateAgentChecker({
+                      customKeywords: [...agentChecker.customKeywords, kw],
+                    });
+                  }}
+                  className="flex items-center gap-1"
+                >
+                  <input
+                    type="text"
+                    value={newAgentKw}
+                    onChange={(e) => setNewAgentKw(e.target.value)}
+                    placeholder="Process keyword..."
+                    className="w-28 bg-[#121216] border border-white/[0.08] rounded-lg px-2 py-0.5 text-[11px] text-white placeholder:text-zinc-500 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="p-1 rounded-lg bg-white/[0.07] hover:bg-white/[0.12] text-zinc-200"
+                  >
+                    <Plus className="w-3 h-3" />
+                  </button>
+                </form>
+              </div>
+              {agentChecker.customKeywords.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {agentChecker.customKeywords.map((kw) => (
+                    <span
+                      key={kw}
+                      className="px-2 py-0.5 rounded-full bg-[#121216] border border-white/[0.08] text-[10px] text-zinc-200 flex items-center gap-1"
+                    >
+                      {kw}
+                      <button
+                        onClick={() =>
+                          updateAgentChecker({
+                            customKeywords: agentChecker.customKeywords.filter((k) => k !== kw),
+                          })
+                        }
+                        className="text-zinc-400 hover:text-red-400"
+                      >
+                        <X className="w-2.5 h-2.5" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="mt-2 flex items-center justify-between bg-white/[0.04] rounded-xl px-3 py-2">
+          <div>
+            <div className="text-xs text-zinc-300">Replay Onboarding</div>
+            <div className="text-[10px] text-zinc-500">
+              Preview the first-run setup window
+            </div>
+          </div>
+          <button
+            onClick={() => window.electronAPI?.replayOnboarding()}
+            className="px-3 py-1 rounded-xl bg-[#121216] border border-white/[0.12] hover:bg-white/[0.08] text-[11px] font-medium text-zinc-200 transition-colors shrink-0"
+          >
+            Replay
           </button>
         </div>
 
@@ -571,6 +881,28 @@ export function SettingsTab() {
             setTimeout(() => setResetDone(false), 1800);
           }} className="px-3 py-1 rounded-xl bg-[#121216] border border-white/[0.12] hover:bg-white/[0.08] text-[11px] font-medium text-zinc-200 transition-colors shrink-0">
             {resetDone ? 'Reset complete' : 'Reset'}
+          </button>
+        </div>
+
+        <div className="mt-2 flex items-center justify-between bg-white/[0.04] rounded-xl px-3 py-2">
+          <div className="flex items-center gap-2">
+            <Bug className="w-3.5 h-3.5 text-zinc-400" />
+            <div>
+              <div className="text-xs text-zinc-300">Report an Issue</div>
+              <div className="text-[10px] text-zinc-500">
+                Opens GitHub with version & OS info pre-filled
+              </div>
+            </div>
+          </div>
+          <button
+            onClick={async () => {
+              await window.electronAPI?.openIssueReport();
+              onCollapse?.();
+            }}
+            className="px-3 py-1 rounded-xl bg-[#121216] border border-white/[0.12] hover:bg-white/[0.08] active:scale-[0.96] text-[11px] font-medium text-zinc-200 transition-[background-color,transform] flex items-center gap-1.5 shrink-0"
+          >
+            Report
+            <ExternalLink className="w-3 h-3 text-zinc-400" />
           </button>
         </div>
       </div>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowUp, Mic, Music2, Pause, Play, Send, SkipBack, SkipForward, Sparkles, X, } from 'lucide-react';
-import { CircleAskResult, MediaSessionInfo } from '../../types';
+import { ArrowUp, Bot, Mic, Music2, Pause, Play, Send, SkipBack, SkipForward, Sparkles, X, } from 'lucide-react';
+import { AgentCheckerState, CircleAskResult, MediaSessionInfo } from '../../types';
 import { LunarOrb, SpiritMood } from '../LunarOrb';
 import { SheenCard } from '../SheenCard';
 interface IslandTabProps {
@@ -17,8 +17,9 @@ interface IslandTabProps {
     id: number;
     text: string;
   } | null;
+  agentState?: AgentCheckerState;
 }
-export function IslandTab({ media, circleCapture, onClearCapture, isListening = false, isThinking = false, onToggleVoice, onBusyChange, onOptimisticPlayPause, externalPrompt, }: IslandTabProps) {
+export function IslandTab({ media, circleCapture, onClearCapture, isListening = false, isThinking = false, onToggleVoice, onBusyChange, onOptimisticPlayPause, externalPrompt, agentState, }: IslandTabProps) {
   const [thumbFailed, setThumbFailed] = useState(false);
   const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(false);
@@ -251,5 +252,57 @@ export function IslandTab({ media, circleCapture, onClearCapture, isListening = 
         </div>
       </div>
     </SheenCard>
+
+    {agentState?.enabled && (
+      <div className="bg-[#121216] border border-white/[0.08] rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Bot className="w-3.5 h-3.5 text-zinc-300 shrink-0" />
+          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+            <span className="text-[11px] font-medium text-zinc-200">Agents</span>
+            {agentState.activeAgents.length > 0 ? (
+              agentState.activeAgents.map((ag) => (
+                <span
+                  key={ag.id}
+                  className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.08] border border-white/[0.10] text-zinc-100 tabular-nums"
+                >
+                  {ag.label} · {ag.count}
+                </span>
+              ))
+            ) : (
+              <span className="text-[10px] text-zinc-500">
+                {agentState.watchingLog && agentState.logFilePath
+                  ? `Watching ${agentState.logFilePath.split(/[\\/]/).pop()}`
+                  : 'Idle'}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {agentState.latestAlert && (
+          <div
+            className={`flex items-center gap-2 px-2.5 py-1 rounded-full border text-[10px] shrink-0 ${
+              agentState.latestAlert.kind === 'error'
+                ? 'bg-red-500/15 border-red-400/30 text-red-300'
+                : 'bg-white/[0.08] border-white/[0.14] text-zinc-100'
+            }`}
+          >
+            <span className="font-medium">{agentState.latestAlert.title}</span>
+            <span className="text-zinc-400 tabular-nums">
+              {new Date(agentState.latestAlert.timestamp).toLocaleTimeString([], {
+                hour: 'numeric',
+                minute: '2-digit',
+              })}
+            </span>
+            <button
+              onClick={() => window.electronAPI?.dismissAgentAlert()}
+              title="Dismiss alert"
+              className="text-zinc-400 hover:text-white"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        )}
+      </div>
+    )}
   </div>);
 }

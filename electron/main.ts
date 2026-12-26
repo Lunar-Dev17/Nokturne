@@ -2,11 +2,24 @@ import { app, BrowserWindow, globalShortcut, ipcMain, screen } from 'electron';
 import { execFile } from 'child_process';
 import fs from 'fs';
 import path from 'path';
-import { captureScreenRegion, getCircleHotkey, getClipboardHotkey, getSelectedDisplayId, getVoiceHotkey, registerPhase2Services, setSelectedDisplayId, } from './services';
-const COMPACT_WIDTH = 240;
-const COMPACT_HEIGHT = 44;
+import {
+  captureScreenRegion,
+  completeOnboardingState,
+  getCircleHotkey,
+  getClipboardHotkey,
+  getSelectedDisplayId,
+  getVoiceHotkey,
+  hasCompletedOnboarding,
+  registerPhase2Services,
+  resetOnboardingFlag,
+  setSelectedDisplayId,
+  type UserProfile,
+} from './services';
+const COMPACT_WIDTH = 420;
+const COMPACT_HEIGHT = 94;
 let islandWindow: BrowserWindow | null = null;
 let overlayWindow: BrowserWindow | null = null;
+let onboardingWindow: BrowserWindow | null = null;
 let smtcInFlight = false;
 let smtcTimer: NodeJS.Timeout | null = null;
 let cleanupPhase2: (() => void) | null = null;
@@ -108,7 +121,18 @@ function querySmtc(action: 'get' | 'playpause' | 'next' | 'prev' | 'seek' = 'get
     }
   });
 }
-function loadWindowRoute(win: BrowserWindow, route: 'island' | 'overlay') {
+function lockWindowNavigation(win: BrowserWindow) {
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', (event, targetUrl) => {
+    const isDev = process.argv.includes('--dev') || Boolean(process.env.VITE_DEV_SERVER_URL);
+    const devBase = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173';
+    if (targetUrl.startsWith('file://')) return;
+    if (isDev && targetUrl.startsWith(devBase)) return;
+    event.preventDefault();
+  });
+}
+
+function loadWindowRoute(win: BrowserWindow, route: 'island' | 'overlay' | 'onboarding') {
   const isDev = process.argv.includes('--dev') || Boolean(process.env.VITE_DEV_SERVER_URL);
   if (isDev) {
     const base = process.env.VITE_DEV_SERVER_URL || 'http://localhost:5173';
@@ -153,6 +177,8 @@ function createIslandWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
     },
   });
   islandWindow.setAlwaysOnTop(true, 'screen-saver');
@@ -173,6 +199,7 @@ function createIslandWindow() {
       width: display.bounds.width,
     });
   });
+  lockWindowNavigation(islandWindow);
   loadWindowRoute(islandWindow, 'island');
   islandWindow.on('blur', () => {
     if (!islandWindow || islandWindow.isDestroyed())
@@ -204,12 +231,53 @@ function createOverlayWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
     },
   });
   overlayWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  lockWindowNavigation(overlayWindow);
   loadWindowRoute(overlayWindow, 'overlay');
   overlayWindow.on('closed', () => {
     overlayWindow = null;
+  });
+}
+function createOnboardingWindow() {
+  if (onboardingWindow && !onboardingWindow.isDestroyed()) {
+    onboardingWindow.focus();
+    return;
+  }
+  onboardingWindow = new BrowserWindow({
+    width: 560,
+    height: 410,
+    center: true,
+    transparent: true,
+    backgroundColor: '#00000000',
+    frame: false,
+    alwaysOnTop: true,
+    skipTaskbar: false,
+    resizable: false,
+    hasShadow: false,
+    focusable: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+    },
+  });
+  onboardingWindow.once('ready-to-show', () => {
+    if (!onboardingWindow || onboardingWindow.isDestroyed())
+      return;
+    onboardingWindow.show();
+    onboardingWindow.focus();
+  });
+  lockWindowNavigation(onboardingWindow);
+  loadWindowRoute(onboardingWindow, 'onboarding');
+  onboardingWindow.on('closed', () => {
+    onboardingWindow = null;
   });
 }
 ipcMain.on('set-ignore-mouse', (event, ignore: boolean) => {
@@ -302,8 +370,37 @@ ipcMain.on('media-control', (_event, action: 'playpause' | 'next' | 'prev') => {
 ipcMain.on('media-seek', (_event, seconds: number) => {
   querySmtc('seek', seconds);
 });
+ipcMain.handle('onboarding:complete', (_event, payload: {
+  userProfile: UserProfile;
+  launchOnStartup: boolean;
+}) => {
+  const updated = completeOnboardingState(payload);
+  if (onboardingWindow && !onboardingWindow.isDestroyed()) {
+    onboardingWindow.close();
+  }
+  if (!islandWindow || islandWindow.isDestroyed()) {
+    createIslandWindow();
+  }
+  else {
+    islandWindow.show();
+    islandWindow.setAlwaysOnTop(true, 'screen-saver');
+  }
+  return updated;
+});
+ipcMain.handle('onboarding:replay', () => {
+  resetOnboardingFlag();
+  if (islandWindow && !islandWindow.isDestroyed()) {
+    islandWindow.hide();
+  }
+  createOnboardingWindow();
+});
 app.whenReady().then(() => {
-  createIslandWindow();
+  if (hasCompletedOnboarding()) {
+    createIslandWindow();
+  }
+  else {
+    createOnboardingWindow();
+  }
   createOverlayWindow();
   cleanupPhase2 = registerPhase2Services(() => islandWindow, (newCircle, newVoice, newClipboard) => {
     registerCircleHotkey(newCircle);

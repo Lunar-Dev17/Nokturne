@@ -70,6 +70,42 @@ export interface CustomTheme {
   name: string;
   tokens: ThemeTokens;
 }
+export type UserProfile = 'standard' | 'developer';
+
+export interface AgentCheckerConfig {
+  processCheckEnabled: boolean;
+  processExitAlert: boolean;
+  logFilePath: string;
+  quietTimeoutSec: number;
+  soundAlert: boolean;
+  customKeywords: string[];
+}
+
+export interface ActiveAgentGroup {
+  id: string;
+  label: string;
+  count: number;
+}
+
+export interface AgentAlert {
+  id: string;
+  kind: 'done' | 'error';
+  title: string;
+  detail: string;
+  timestamp: number;
+}
+
+export interface AgentCheckerState {
+  enabled: boolean;
+  activeAgents: ActiveAgentGroup[];
+  watchingLog: boolean;
+  watchKind: 'none' | 'file' | 'folder';
+  logFilePath: string;
+  lastPollAt: number | null;
+  lastActivityAt: number | null;
+  latestAlert: AgentAlert | null;
+}
+
 export interface AppSettings {
   geminiApiKey: string;
   geminiModel: string;
@@ -82,6 +118,10 @@ export interface AppSettings {
   customDictionary: string[];
   activeThemeId?: string;
   customThemes?: CustomTheme[];
+  hasCompletedOnboarding?: boolean;
+  userProfile?: UserProfile;
+  launchOnStartup?: boolean;
+  agentChecker?: AgentCheckerConfig;
   loadout: {
     soul: string;
     personality: string;
@@ -119,12 +159,21 @@ const DEFAULT_APPS: PinnedApp[] = [
   { id: 'explorer', name: 'Explorer', target: 'explorer.exe' },
 ];
 const DEFAULT_AUTOSTART: AutostartItem[] = [
-  { id: '1', name: 'Lunar', path: process.execPath, enabled: false },
+  { id: '1', name: 'Nokturne', path: process.execPath, enabled: false },
   { id: '2', name: 'Spotify', path: 'spotify.exe', enabled: true },
   { id: '3', name: 'Discord', path: 'discord.exe', enabled: false },
   { id: '4', name: 'PowerToys', path: 'C:\\Program Files\\PowerToys\\PowerToys.exe', enabled: true },
   { id: '5', name: 'Steam', path: 'C:\\Program Files (x86)\\Steam\\steam.exe', enabled: false },
 ];
+const DEFAULT_AGENT_CHECKER: AgentCheckerConfig = {
+  processCheckEnabled: true,
+  processExitAlert: true,
+  logFilePath: '',
+  quietTimeoutSec: 10,
+  soundAlert: true,
+  customKeywords: [],
+};
+
 const DEFAULT_SETTINGS: AppSettings = {
   geminiApiKey: '',
   geminiModel: 'gemini-2.5-flash',
@@ -134,11 +183,15 @@ const DEFAULT_SETTINGS: AppSettings = {
   autoHideFullscreen: true,
   uiSounds: true,
   dictationMode: 'smart',
-  customDictionary: ['Lunar'],
+  customDictionary: ['Nokturne'],
   activeThemeId: 'default',
   customThemes: [],
+  hasCompletedOnboarding: false,
+  userProfile: 'standard',
+  launchOnStartup: false,
+  agentChecker: DEFAULT_AGENT_CHECKER,
   loadout: {
-    soul: 'Lunar',
+    soul: 'Nokturne',
     personality: 'True Chad',
     voice: 'Charon',
     drop: 'Liquid Drop',
@@ -146,7 +199,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   },
 };
 const DEFAULT_TASKS: TodoItem[] = [
-  { id: '1', text: 'Review Lunar Control Centre UI', completed: true },
+  { id: '1', text: 'Review Nokturne Control Centre UI', completed: true },
   { id: '2', text: 'Test Dynamic Island click-through', completed: false },
   { id: '3', text: 'Prepare Gemini BYOK integration', completed: false },
 ];
@@ -183,6 +236,37 @@ export function getSelectedDisplayId(): number | null {
 }
 export function setSelectedDisplayId(id: number): void {
   store.set('selectedDisplayId', id);
+}
+export function hasCompletedOnboarding(): boolean {
+  return Boolean(store.get('settings')?.hasCompletedOnboarding);
+}
+export function getUserProfile(): UserProfile {
+  return store.get('settings')?.userProfile === 'developer' ? 'developer' : 'standard';
+}
+let syncAgentCheckerHook: (() => void) | null = null;
+
+export function completeOnboardingState(payload: {
+  userProfile: UserProfile;
+  launchOnStartup: boolean;
+}): AppSettings {
+  const prev = store.get('settings') || DEFAULT_SETTINGS;
+  const next: AppSettings = {
+    ...prev,
+    hasCompletedOnboarding: true,
+    userProfile: payload.userProfile === 'developer' ? 'developer' : 'standard',
+    launchOnStartup: Boolean(payload.launchOnStartup),
+  };
+  store.set('settings', next);
+  try {
+    app.setLoginItemSettings({ openAtLogin: Boolean(payload.launchOnStartup) });
+  } catch {
+  }
+  syncAgentCheckerHook?.();
+  return next;
+}
+export function resetOnboardingFlag(): void {
+  const prev = store.get('settings') || DEFAULT_SETTINGS;
+  store.set('settings', { ...prev, hasCompletedOnboarding: false });
 }
 export function isAutoHideFullscreenEnabled(): boolean {
   return store.get('settings')?.autoHideFullscreen ?? true;
@@ -861,7 +945,7 @@ export function registerPhase2Services(getIslandWindow: () => BrowserWindow | nu
         targetEndTimestamp = null;
         try {
           new Notification({
-            title: 'Lunar Timer',
+            title: 'Nokturne Timer',
             body: timerMode === 'focus' ? 'Focus session complete!' : 'Break is over!',
           }).show();
         }
@@ -923,6 +1007,11 @@ export function registerPhase2Services(getIslandWindow: () => BrowserWindow | nu
     const next: AppSettings = {
       ...current,
       ...partial,
+      agentChecker: {
+        ...DEFAULT_AGENT_CHECKER,
+        ...(current.agentChecker || {}),
+        ...(partial.agentChecker || {}),
+      },
       loadout: {
         ...current.loadout,
         ...(partial.loadout || {}),
@@ -932,6 +1021,9 @@ export function registerPhase2Services(getIslandWindow: () => BrowserWindow | nu
     if ((partial.circleHotkey || partial.voiceHotkey || partial.clipboardHotkey) &&
       onHotkeyChanged) {
       onHotkeyChanged(next.circleHotkey, next.voiceHotkey, next.clipboardHotkey);
+    }
+    if (partial.userProfile !== undefined || partial.agentChecker !== undefined) {
+      syncAgentCheckerHook?.();
     }
     return next;
   });
@@ -1177,7 +1269,7 @@ Write-Output "$proc | $($sb.ToString())"
     try {
       const ai = new GoogleGenAI({ apiKey: geminiApiKey.trim() });
       const modelName = geminiModel || 'gemini-2.5-flash';
-      const systemInstruction = 'You are Lunar, a concise Windows desktop assistant. If the user asks to perform an action (open app, open url, search youtube, toggle dark mode, or type/dictate text), call the appropriate tool. If the user speaks pure dictation without a command, call type_text with the cleaned transcript. Keep text replies under 12 words.';
+      const systemInstruction = 'You are Nokturne, a concise Windows desktop assistant. If the user asks to perform an action (open app, open url, search youtube, toggle dark mode, or type/dictate text), call the appropriate tool. If the user speaks pure dictation without a command, call type_text with the cleaned transcript. Keep text replies under 12 words.';
       const response = await ai.models.generateContent({
         model: modelName,
         contents,
@@ -1428,7 +1520,7 @@ Write-Output "$proc | $($sb.ToString())"
       if (!task.completed && !task.notified && task.dueTime === hhmm) {
         changed = true;
         try {
-          new Notification({ title: 'Lunar Reminder', body: task.text }).show();
+          new Notification({ title: 'Nokturne Reminder', body: task.text }).show();
         }
         catch {
         }
@@ -1503,7 +1595,7 @@ Write-Output "$proc | $($sb.ToString())"
         params.set('duration', String(Math.round(payload.duration)));
       }
       const res = await fetch(`https://lrclib.net/api/get?${params.toString()}`, {
-        headers: { 'User-Agent': 'Lunar/1.0.0' },
+        headers: { 'User-Agent': 'Nokturne/1.0.0' },
         signal: AbortSignal.timeout(5000),
       });
       if (!res.ok) {
@@ -1797,7 +1889,10 @@ Write-Output $state
   });
   ipcMain.handle('app:set-login-item', (_event, openAtLogin: boolean) => {
     try {
-      app.setLoginItemSettings({ openAtLogin: Boolean(openAtLogin) });
+      const enabled = Boolean(openAtLogin);
+      app.setLoginItemSettings({ openAtLogin: enabled });
+      const prev = store.get('settings') || DEFAULT_SETTINGS;
+      store.set('settings', { ...prev, launchOnStartup: enabled });
       return app.getLoginItemSettings().openAtLogin;
     }
     catch {
@@ -1825,9 +1920,410 @@ Write-Output $state
       win.setPosition(nextX, nextY, true);
       win.webContents.send('display-metrics', { width: primary.bounds.width });
     }
+    syncAgentCheckerHook?.();
     return { ok: true, settings: store.get('settings') };
   });
+
+  const BUILTIN_AGENT_PATTERNS: { id: string; label: string; keyword: string }[] = [
+    { id: 'antigravity', label: 'Antigravity', keyword: 'antigravity' },
+    { id: 'claude', label: 'Claude', keyword: 'claude' },
+    { id: 'codex', label: 'Codex', keyword: 'codex' },
+    { id: 'cursor', label: 'Cursor', keyword: 'cursor' },
+    { id: 'copilot', label: 'Copilot', keyword: 'copilot' },
+    { id: 'aider', label: 'Aider', keyword: 'aider' },
+    { id: 'gemini', label: 'Gemini CLI', keyword: 'gemini' },
+    { id: 'ollama', label: 'Ollama', keyword: 'ollama' },
+  ];
+
+  let agentProcessTimer: NodeJS.Timeout | null = null;
+  let agentProcessInFlight = false;
+  let agentLogWatcher: fs.FSWatcher | null = null;
+  let agentLogPollTimer: NodeJS.Timeout | null = null;
+  let agentQuietTimer: NodeJS.Timeout | null = null;
+  let watchedLogPath = '';
+  let lastLogSize = 0;
+  let lastAlertAt = 0;
+  let prevActiveAgentMap = new Map<string, string>();
+  let agentState: AgentCheckerState = {
+    enabled: false,
+    activeAgents: [],
+    watchingLog: false,
+    watchKind: 'none',
+    logFilePath: '',
+    lastPollAt: null,
+    lastActivityAt: null,
+    latestAlert: null,
+  };
+
+  const broadcastAgentState = () => {
+    const win = getIslandWindow();
+    if (win && !win.isDestroyed()) {
+      win.webContents.send('agent-checker:update', agentState);
+    }
+  };
+
+  const getAgentConfig = (): AgentCheckerConfig => ({
+    ...DEFAULT_AGENT_CHECKER,
+    ...(store.get('settings')?.agentChecker || {}),
+  });
+
+  const emitAgentAlert = (kind: 'done' | 'error', title: string, detail: string, bypassCooldown = false) => {
+    if (getUserProfile() !== 'developer') return;
+    const now = Date.now();
+    if (!bypassCooldown && now - lastAlertAt < 10000) return;
+    lastAlertAt = now;
+    agentState = {
+      ...agentState,
+      latestAlert: {
+        id: `${now}-${Math.random().toString(36).slice(2, 6)}`,
+        kind,
+        title,
+        detail,
+        timestamp: now,
+      },
+    };
+    broadcastAgentState();
+  };
+
+  const stopLogWatcher = () => {
+    if (agentLogWatcher) {
+      try {
+        agentLogWatcher.close();
+      } catch {
+      }
+      agentLogWatcher = null;
+    }
+    if (agentLogPollTimer) {
+      clearInterval(agentLogPollTimer);
+      agentLogPollTimer = null;
+    }
+    if (agentQuietTimer) {
+      clearTimeout(agentQuietTimer);
+      agentQuietTimer = null;
+    }
+    watchedLogPath = '';
+    lastLogSize = 0;
+    agentState = { ...agentState, watchingLog: false, watchKind: 'none', logFilePath: '' };
+  };
+
+  const resetQuietAlertTimer = (label: string) => {
+    const cfg = getAgentConfig();
+    const quietMs = Math.max(3, Math.min(60, cfg.quietTimeoutSec || 10)) * 1000;
+    if (agentQuietTimer) clearTimeout(agentQuietTimer);
+    agentQuietTimer = setTimeout(() => {
+      emitAgentAlert(
+        'done',
+        'Agent Done',
+        `${label} idle for ${Math.round(quietMs / 1000)}s`
+      );
+    }, quietMs);
+  };
+
+  const processNewLogBytes = () => {
+    if (!watchedLogPath || getUserProfile() !== 'developer') return;
+    try {
+      if (!fs.existsSync(watchedLogPath)) return;
+      const stat = fs.statSync(watchedLogPath);
+      if (stat.isDirectory()) return;
+      if (stat.size < lastLogSize) {
+        lastLogSize = stat.size;
+        return;
+      }
+      if (stat.size === lastLogSize) return;
+      const delta = stat.size - lastLogSize;
+      const readLen = Math.min(delta, 16384);
+      const fd = fs.openSync(watchedLogPath, 'r');
+      const buf = Buffer.alloc(readLen);
+      fs.readSync(fd, buf, 0, readLen, stat.size - readLen);
+      fs.closeSync(fd);
+      lastLogSize = stat.size;
+      agentState = { ...agentState, lastActivityAt: Date.now() };
+      broadcastAgentState();
+
+      const chunk = buf.toString('utf8');
+      const lines = chunk.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      for (let i = lines.length - 1; i >= 0; i--) {
+        const line = lines[i];
+        if (/\b(error|failed)\b/i.test(line)) {
+          emitAgentAlert('error', 'Agent Error', line.slice(0, 90));
+          break;
+        }
+        if (/\b(done|completed|finished|build succeeded)\b/i.test(line)) {
+          emitAgentAlert('done', 'Agent Done', line.slice(0, 90));
+          break;
+        }
+      }
+
+      resetQuietAlertTimer(path.basename(watchedLogPath));
+    } catch (err) {
+      console.error('[Lunar AgentChecker] log read error:', err);
+    }
+  };
+
+  const startLogWatcher = (filePath: string) => {
+    stopLogWatcher();
+    const cleanPath = (filePath || '').trim();
+    if (!cleanPath || !path.isAbsolute(cleanPath) || cleanPath.startsWith('\\\\') || !fs.existsSync(cleanPath)) {
+      agentState = { ...agentState, watchingLog: false, watchKind: 'none', logFilePath: cleanPath };
+      return;
+    }
+    watchedLogPath = cleanPath;
+    try {
+      const stat = fs.statSync(cleanPath);
+      if (stat.isDirectory()) {
+        agentLogWatcher = fs.watch(cleanPath, { recursive: true }, (_ev, filename) => {
+          if (getUserProfile() !== 'developer') return;
+          const rel = String(filename || '').replace(/\\/g, '/');
+          if (/(^|\/)(node_modules|\.git|dist|dist-electron|release)(\/|$)/i.test(rel)) {
+            return;
+          }
+          agentState = { ...agentState, lastActivityAt: Date.now() };
+          broadcastAgentState();
+          resetQuietAlertTimer(rel ? path.basename(rel) : path.basename(cleanPath));
+        });
+        agentState = {
+          ...agentState,
+          watchingLog: true,
+          watchKind: 'folder',
+          logFilePath: cleanPath,
+        };
+        return;
+      }
+      lastLogSize = stat.size;
+      agentLogWatcher = fs.watch(cleanPath, () => processNewLogBytes());
+    } catch (err) {
+      console.error('[Lunar AgentChecker] fs.watch fallback to polling:', err);
+    }
+    agentLogPollTimer = setInterval(processNewLogBytes, 2500);
+    agentState = {
+      ...agentState,
+      watchingLog: true,
+      watchKind: 'file',
+      logFilePath: cleanPath,
+    };
+  };
+
+  const pollAgentProcesses = () => {
+    if (agentProcessInFlight || getUserProfile() !== 'developer') return;
+    const cfg = getAgentConfig();
+    if (!cfg.processCheckEnabled) {
+      if (agentState.activeAgents.length > 0) {
+        agentState = { ...agentState, activeAgents: [] };
+        prevActiveAgentMap.clear();
+        broadcastAgentState();
+      }
+      return;
+    }
+    agentProcessInFlight = true;
+    execFile(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        'Get-CimInstance Win32_Process | Select-Object Name,CommandLine | ConvertTo-Json -Compress',
+      ],
+      { windowsHide: true, timeout: 3200, maxBuffer: 6 * 1024 * 1024 },
+      (err, stdout) => {
+        agentProcessInFlight = false;
+        if (err || !stdout || getUserProfile() !== 'developer') return;
+        try {
+          const raw = JSON.parse(stdout.trim());
+          const list = Array.isArray(raw) ? raw : [raw];
+          const customPatterns = (cfg.customKeywords || [])
+            .map((k) => k.trim())
+            .filter(Boolean)
+            .map((k) => ({
+              id: `custom-${k.toLowerCase()}`,
+              label: k,
+              keyword: k.toLowerCase(),
+            }));
+          const patterns = [...BUILTIN_AGENT_PATTERNS, ...customPatterns];
+          const counts = new Map<string, ActiveAgentGroup>();
+
+          for (const proc of list) {
+            const name = String(proc?.Name || '').toLowerCase();
+            const cmd = String(proc?.CommandLine || '').toLowerCase();
+            if (!name && !cmd) continue;
+            if (name === 'powershell.exe' && cmd.includes('win32_process')) continue;
+            const haystack = `${name} ${cmd}`;
+            for (const p of patterns) {
+              if (haystack.includes(p.keyword)) {
+                const existing = counts.get(p.id);
+                if (existing) existing.count += 1;
+                else counts.set(p.id, { id: p.id, label: p.label, count: 1 });
+              }
+            }
+          }
+
+          if (cfg.processExitAlert) {
+            for (const [prevId, prevLabel] of prevActiveAgentMap.entries()) {
+              if (!counts.has(prevId)) {
+                emitAgentAlert('done', 'Agent Done', `${prevLabel} exited`);
+                break;
+              }
+            }
+          }
+
+          prevActiveAgentMap = new Map(
+            Array.from(counts.values()).map((g) => [g.id, g.label])
+          );
+          agentState = {
+            ...agentState,
+            enabled: true,
+            lastPollAt: Date.now(),
+            activeAgents: Array.from(counts.values()),
+          };
+          broadcastAgentState();
+        } catch (parseErr) {
+          console.error('[Lunar AgentChecker] process parse error:', parseErr);
+        }
+      }
+    );
+  };
+
+  const stopAgentWatchers = () => {
+    if (agentProcessTimer) {
+      clearInterval(agentProcessTimer);
+      agentProcessTimer = null;
+    }
+    agentProcessInFlight = false;
+    prevActiveAgentMap.clear();
+    stopLogWatcher();
+    agentState = {
+      enabled: false,
+      activeAgents: [],
+      watchingLog: false,
+      watchKind: 'none',
+      logFilePath: '',
+      lastPollAt: null,
+      lastActivityAt: null,
+      latestAlert: null,
+    };
+    broadcastAgentState();
+  };
+
+  const syncAgentChecker = () => {
+    const isDev = getUserProfile() === 'developer';
+    if (!isDev) {
+      stopAgentWatchers();
+      return;
+    }
+    const cfg = getAgentConfig();
+    agentState = { ...agentState, enabled: true, logFilePath: cfg.logFilePath || '' };
+
+    if (!agentProcessTimer && cfg.processCheckEnabled) {
+      pollAgentProcesses();
+      agentProcessTimer = setInterval(pollAgentProcesses, 4000);
+    } else if (agentProcessTimer && !cfg.processCheckEnabled) {
+      clearInterval(agentProcessTimer);
+      agentProcessTimer = null;
+      prevActiveAgentMap.clear();
+      agentState = { ...agentState, activeAgents: [] };
+    }
+
+    if ((cfg.logFilePath || '').trim() !== watchedLogPath) {
+      startLogWatcher(cfg.logFilePath || '');
+    }
+    broadcastAgentState();
+  };
+
+  syncAgentCheckerHook = syncAgentChecker;
+  if (getUserProfile() === 'developer') {
+    syncAgentChecker();
+  }
+
+  ipcMain.handle('agent-checker:get', () => agentState);
+  ipcMain.handle('agent-checker:dismiss', () => {
+    agentState = { ...agentState, latestAlert: null };
+    broadcastAgentState();
+    return agentState;
+  });
+  ipcMain.handle('agent-checker:test', () => {
+    if (getUserProfile() !== 'developer') {
+      return { ok: false, state: agentState };
+    }
+    emitAgentAlert('done', 'Agent Done', 'Test alert triggered', true);
+    return { ok: true, state: agentState };
+  });
+  ipcMain.handle('agent-checker:pick-log', async () => {
+    const win = getIslandWindow();
+    const res = await dialog.showOpenDialog(win ?? (undefined as unknown as BrowserWindow), {
+      title: 'Select Agent Log File',
+      properties: ['openFile'],
+      filters: [{ name: 'Logs & Text', extensions: ['log', 'txt', 'out', 'json'] }],
+    });
+    if (res.canceled || res.filePaths.length === 0) return null;
+    const chosen = res.filePaths[0];
+    const current = store.get('settings') || DEFAULT_SETTINGS;
+    const nextCfg: AgentCheckerConfig = {
+      ...DEFAULT_AGENT_CHECKER,
+      ...(current.agentChecker || {}),
+      logFilePath: chosen,
+    };
+    store.set('settings', { ...current, agentChecker: nextCfg });
+    syncAgentChecker();
+    return chosen;
+  });
+
+  ipcMain.handle('agent-checker:pick-folder', async () => {
+    const win = getIslandWindow();
+    const res = await dialog.showOpenDialog(win ?? (undefined as unknown as BrowserWindow), {
+      title: 'Select Project Folder to Watch',
+      properties: ['openDirectory'],
+    });
+    if (res.canceled || res.filePaths.length === 0) return null;
+    const chosen = res.filePaths[0];
+    const current = store.get('settings') || DEFAULT_SETTINGS;
+    const nextCfg: AgentCheckerConfig = {
+      ...DEFAULT_AGENT_CHECKER,
+      ...(current.agentChecker || {}),
+      logFilePath: chosen,
+    };
+    store.set('settings', { ...current, agentChecker: nextCfg });
+    syncAgentChecker();
+    return chosen;
+  });
+
+async function safeOpenExternal(rawUrl: string): Promise<boolean> {
+  try {
+    const parsed = new URL(rawUrl);
+    if (!['https:', 'http:', 'ms-settings:'].includes(parsed.protocol)) {
+      return false;
+    }
+    await shell.openExternal(rawUrl);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+  ipcMain.handle('open-issue-report', async () => {
+    const version = app.getVersion();
+    const profileLabel = getUserProfile() === 'developer' ? 'Developer' : 'Standard';
+    const title = '[Bug]: ';
+    const body = [
+      '### Environment',
+      `- **Nokturne Version:** ${version}`,
+      `- **OS:** ${process.platform} ${os.release()}`,
+      `- **Electron / Node:** ${process.versions.electron} / ${process.versions.node}`,
+      `- **Usage Mode:** ${profileLabel}`,
+      '',
+      '### What happened?',
+      '',
+      '',
+      '### Steps to reproduce',
+      '1. ',
+      '2. ',
+      '3. ',
+    ].join('\n');
+    const url = `https://github.com/Lunar-Dev17/LunarBook/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+    return safeOpenExternal(url);
+  });
+
   return () => {
+    syncAgentCheckerHook = null;
+    stopAgentWatchers();
     clearInterval(clipboardTimer);
     clearInterval(statsTimer);
     clearInterval(schedulerTimer);

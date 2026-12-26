@@ -190,4 +190,20 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getLoginItem: () => ipcRenderer.invoke('app:get-login-item'),
   setLoginItem: (openAtLogin: boolean) => ipcRenderer.invoke('app:set-login-item', openAtLogin),
   resetWindowAndConfig: () => ipcRenderer.invoke('app:reset-config'),
+  completeOnboarding: (payload: {
+    userProfile: 'standard' | 'developer';
+    launchOnStartup: boolean;
+  }) => ipcRenderer.invoke('onboarding:complete', payload),
+  replayOnboarding: () => ipcRenderer.invoke('onboarding:replay'),
+  getAgentCheckerState: () => ipcRenderer.invoke('agent-checker:get'),
+  dismissAgentAlert: () => ipcRenderer.invoke('agent-checker:dismiss'),
+  testAgentAlert: () => ipcRenderer.invoke('agent-checker:test'),
+  pickAgentLogFile: () => ipcRenderer.invoke('agent-checker:pick-log'),
+  pickAgentFolder: () => ipcRenderer.invoke('agent-checker:pick-folder'),
+  openIssueReport: () => ipcRenderer.invoke('open-issue-report'),
+  onAgentCheckerUpdate: (cb: (state: unknown) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: unknown) => cb(state);
+    ipcRenderer.on('agent-checker:update', listener);
+    return () => ipcRenderer.removeListener('agent-checker:update', listener);
+  },
 });

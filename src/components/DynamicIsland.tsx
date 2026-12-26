@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Battery, BatteryCharging, Check, Copy, FileText, FileUp, Maximize2, Mic2, Minimize2, Music2, Pause, Play, Scan, SkipBack, SkipForward, Sparkles, Sun, Volume2, VolumeX, X, } from 'lucide-react';
-import { CircleAskResult, LyricsResult, MediaSessionInfo, PowerStatus, ShelfFile, SystemHudState, TabId, TimerState, } from '../types';
+import { Battery, BatteryCharging, Bot, Check, Copy, FileText, FileUp, Maximize2, Mic2, Minimize2, Music2, Pause, Play, Scan, SkipBack, SkipForward, Sparkles, Sun, Volume2, VolumeX, X, } from 'lucide-react';
+import { AgentCheckerState, CircleAskResult, LyricsResult, MediaSessionInfo, PowerStatus, ShelfFile, SystemHudState, TabId, TimerState, } from '../types';
 import { applyLunarAccent, extractAccentFromDataUrl } from '../utils/accent';
 import { applyThemeTokens, DEFAULT_THEME_TOKENS, resolveThemeTokens, } from '../utils/theme';
-import { playCollapse, playDropPop, playExpand, playPastePop, playRecordStart, playTick, playTimerDone, setSoundEnabled, } from '../utils/sound';
+import { playCollapse, playDropPop, playExpand, playPastePop, playRecordStart, playTick, playTimerDone, playToast, setSoundEnabled, } from '../utils/sound';
 import { LunarOrb, SpiritMood } from './LunarOrb';
 import { IslandTab } from './tabs/IslandTab';
 import { TodayTab } from './tabs/TodayTab';
@@ -34,24 +34,23 @@ const TABS: {
   ];
 const SPRING_CONFIG = {
   type: 'spring' as const,
-  stiffness: 380,
-  damping: 26,
-  mass: 0.75,
+  bounce: 0,
+  duration: 0.36,
 };
 const BUTTON_SPRING = {
   type: 'spring' as const,
-  stiffness: 420,
-  damping: 24,
+  bounce: 0,
+  duration: 0.22,
 };
 const CONTENT_FADE = {
   initial: { opacity: 0 },
-  animate: { opacity: 1, transition: { duration: 0.14, delay: 0.03, ease: 'easeOut' as const } },
+  animate: { opacity: 1, transition: { duration: 0.14, delay: 0.03, ease: [0.32, 0.72, 0, 1] as const } },
   exit: { opacity: 0, transition: { duration: 0.05, ease: 'easeOut' as const } },
 };
 const TAB_SLIDE_VARIANTS = {
-  enter: (dir: number) => ({ opacity: 0, x: dir * 14 }),
+  enter: (dir: number) => ({ opacity: 0, x: dir * 10 }),
   center: { opacity: 1, x: 0 },
-  exit: (dir: number) => ({ opacity: 0, x: -dir * 14 }),
+  exit: (dir: number) => ({ opacity: 0, x: -dir * 10 }),
 };
 function formatTimer(sec: number) {
   const m = String(Math.floor(sec / 60)).padStart(2, '0');
@@ -124,7 +123,7 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
   const lastWinSizeRef = useRef<{
     w: number;
     h: number;
-  }>({ w: 240, h: 44 });
+  }>({ w: 420, h: 94 });
   const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dragStartXRef = useRef<number | null>(null);
   const dragMovedRef = useRef(false);
@@ -139,6 +138,18 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
   const themeAccentRef = useRef<string>(DEFAULT_THEME_TOKENS.accent);
   const [activeThemeId, setActiveThemeId] = useState<string>('default');
   const [powerStatus, setPowerStatus] = useState<PowerStatus | null>(null);
+  const [agentState, setAgentState] = useState<AgentCheckerState>({
+    enabled: false,
+    activeAgents: [],
+    watchingLog: false,
+    watchKind: 'none',
+    logFilePath: '',
+    lastPollAt: null,
+    lastActivityAt: null,
+    latestAlert: null,
+  });
+  const lastAgentAlertIdRef = useRef<string | null>(null);
+  const agentSoundRef = useRef(true);
   const [timerState, setTimerState] = useState<TimerState>({
     mode: 'focus',
     running: false,
@@ -179,6 +190,22 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
     const t = setInterval(fetchPower, 30000);
     return () => clearInterval(t);
   }, []);
+
+  useEffect(() => {
+    window.electronAPI?.getAgentCheckerState().then((st) => {
+      if (st) setAgentState(st);
+    });
+    const unsubAgent = window.electronAPI?.onAgentCheckerUpdate((st) => {
+      if (!st) return;
+      if (st.latestAlert && st.latestAlert.id !== lastAgentAlertIdRef.current) {
+        lastAgentAlertIdRef.current = st.latestAlert.id;
+        if (agentSoundRef.current) playToast();
+        setSparkKey((k) => k + 1);
+      }
+      setAgentState(st);
+    });
+    return () => unsubAgent?.();
+  }, []);
   useEffect(() => {
     window.electronAPI?.getSettings().then((s) => {
       if (!s)
@@ -186,6 +213,7 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
       if (typeof s.uiSounds === 'boolean') {
         setSoundEnabled(s.uiSounds);
       }
+      agentSoundRef.current = s.agentChecker?.soundAlert ?? true;
       const tokens = resolveThemeTokens(s.activeThemeId, s.customThemes);
       themeAccentRef.current = tokens.accent;
       setActiveThemeId(s.activeThemeId || 'default');
@@ -641,8 +669,14 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
   const pillHeight = Math.max(38, Math.round(baseHeight * displayScale));
   useEffect(() => {
     const extraH = statusChip && effectiveMode !== 'idle' ? 36 : 0;
-    const targetW = pillWidth + 4;
-    const targetH = pillHeight + extraH + 4;
+    const minCompactW = Math.round(420 * displayScale);
+    const minCompactH = Math.round(94 * displayScale);
+    const targetW = effectiveMode === 'expanded'
+      ? pillWidth + 4
+      : Math.max(minCompactW, pillWidth + 4);
+    const targetH = effectiveMode === 'expanded'
+      ? pillHeight + extraH + 4
+      : Math.max(minCompactH, pillHeight + extraH + 4);
     const prev = lastWinSizeRef.current;
     if (resizeTimerRef.current) {
       clearTimeout(resizeTimerRef.current);
@@ -656,9 +690,9 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
       resizeTimerRef.current = setTimeout(() => {
         lastWinSizeRef.current = { w: targetW, h: targetH };
         window.electronAPI?.resizeIslandWindow(targetW, targetH);
-      }, 230);
+      }, 260);
     }
-  }, [pillWidth, pillHeight, statusChip, effectiveMode]);
+  }, [pillWidth, pillHeight, statusChip, effectiveMode, displayScale]);
   let activeLyricIdx = -1;
   for (let i = 0; i < syncedLines.length; i++) {
     if (posMs >= syncedLines[i].timeMs)
@@ -677,18 +711,6 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
     if (hoverTimeoutRef.current) {
       clearTimeout(hoverTimeoutRef.current);
       hoverTimeoutRef.current = null;
-    }
-    if (mode === 'idle' && !isHovered) {
-      if (resizeTimerRef.current) {
-        clearTimeout(resizeTimerRef.current);
-        resizeTimerRef.current = null;
-      }
-      const targetW = Math.round(400 * displayScale) + 4;
-      const targetH = Math.round((lyricsOpen ? 216 : 86) * displayScale) + 4;
-      if (targetW > lastWinSizeRef.current.w || targetH > lastWinSizeRef.current.h) {
-        lastWinSizeRef.current = { w: targetW, h: targetH };
-        window.electronAPI?.resizeIslandWindow(targetW, targetH);
-      }
     }
     setIsHovered(true);
     onMouseEnter();
@@ -798,23 +820,32 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
       {(isThinking || aiBusy) && (<motion.div initial={{ x: '-100%' }} animate={{ x: '200%' }} transition={{ duration: 1.35, repeat: Infinity, ease: 'easeInOut' }} style={{
         background: 'linear-gradient(90deg, transparent, var(--lunar-accent, #f4f4f5), transparent)',
       }} className="pointer-events-none absolute top-0 left-0 w-1/2 h-[2px] opacity-80" />)}
+      <div style={{
+        position: 'absolute',
+        left: 12,
+        top: Math.round(20 * displayScale),
+        transform: 'translateY(-50%)',
+        zIndex: 20,
+        pointerEvents: 'none',
+        opacity: effectiveMode === 'idle' && !(isPlaying && media.thumbnail && !thumbFailed) ? 1 : 0,
+        transition: 'opacity 90ms ease',
+      }}>
+        <LunarOrb size="sm" mood={statusChip ? 'success' : idleMood} burstKey={sparkKey} />
+      </div>
       <AnimatePresence initial={false}>
-        {effectiveMode === 'idle' && (<motion.div key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.12, delay: 0.08, ease: 'easeOut' } }} exit={{ opacity: 0, transition: { duration: 0.01 } }} className="absolute top-0 left-0 pointer-events-none overflow-hidden whitespace-nowrap">
+        {effectiveMode === 'idle' && (<motion.div key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: 0.1, delay: 0.04, ease: 'easeOut' } }} exit={{ opacity: 0, transition: { duration: 0.01 } }} className="absolute top-0 left-0 pointer-events-none overflow-hidden whitespace-nowrap">
           <div style={{
             width: Math.round((statusChip ? 236 : isSplitActivity ? 288 : isPlaying ? 244 : 220) * displayScale),
             height: Math.round(40 * displayScale),
-          }} className="relative px-4 flex items-center justify-between gap-2.5 shrink-0">
-          {statusChip ? (<motion.div key={statusChip} initial={{ opacity: 0, scale: 0.88 }} animate={{ opacity: 1, scale: 1 }} transition={{ type: 'spring', stiffness: 460, damping: 24 }} className="w-full flex items-center justify-center gap-2">
-            {statusChip.toLowerCase().includes('pasted') ? (<>
-              <LunarOrb size="sm" mood="success" burstKey={sparkKey} />
-              <Check style={{ color: 'var(--lunar-accent, #f4f4f5)' }} className="w-3.5 h-3.5 stroke-[2.5] shrink-0" />
-            </>) : (<LunarOrb size="sm" mood="success" burstKey={sparkKey} />)}
+          }} className="relative px-3 flex items-center justify-between gap-2.5 shrink-0">
+          {statusChip ? (<div className="flex items-center gap-2 pl-6 min-w-0">
+            {statusChip.toLowerCase().includes('pasted') && (<Check style={{ color: 'var(--lunar-accent, #f4f4f5)' }} className="w-3.5 h-3.5 stroke-[2.5] shrink-0" />)}
             <span className="text-xs font-medium tracking-tight text-white truncate">
               {statusChip}
             </span>
-          </motion.div>) : isSplitActivity ? (<>
+          </div>) : isSplitActivity ? (<>
             <div className="flex items-center gap-2 min-w-0 flex-1">
-              {media.thumbnail && !thumbFailed ? (<img src={media.thumbnail} alt={media.title || 'Cover'} onError={() => setThumbFailed(true)} className="w-6 h-6 rounded-md object-cover shrink-0" />) : (<LunarOrb size="sm" active />)}
+              {media.thumbnail && !thumbFailed ? (<img src={media.thumbnail} alt={media.title || 'Cover'} onError={() => setThumbFailed(true)} className="w-6 h-6 rounded-md object-cover shrink-0" />) : (<span className="w-4 shrink-0" />)}
               <span className="text-xs font-medium tracking-tight text-white/95 truncate">
                 {media.title || 'Playing'}
               </span>
@@ -835,18 +866,29 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
             </div>
           </>) : (<>
             <div className="flex items-center gap-2.5 min-w-0">
-              {isPlaying && media.thumbnail && !thumbFailed ? (<img src={media.thumbnail} alt={media.title || 'Cover'} onError={() => setThumbFailed(true)} className="w-6 h-6 rounded-md object-cover shrink-0" />) : (<>
-                <div style={{ position: 'absolute', left: 16, top: '50%', transform: 'translateY(-50%)' }}>
-                  <LunarOrb size="sm" mood={idleMood} burstKey={sparkKey} />
-                </div>
-                <span className="w-4 shrink-0" />
-              </>)}
+              {isPlaying && media.thumbnail && !thumbFailed ? (<img src={media.thumbnail} alt={media.title || 'Cover'} onError={() => setThumbFailed(true)} className="w-6 h-6 rounded-md object-cover shrink-0" />) : (<span className="w-4 shrink-0" />)}
               <span className="text-xs font-medium tracking-tight text-white/95 truncate">
-                {isPlaying && media.title ? media.title : 'Lunar'}
+                {isPlaying && media.title ? media.title : 'Nokturne'}
               </span>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              {agentState.enabled && agentState.latestAlert ? (
+                <span
+                  className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full border ${
+                    agentState.latestAlert.kind === 'error'
+                      ? 'bg-red-500/15 border-red-400/30 text-red-300'
+                      : 'bg-white/[0.10] border-white/[0.16] text-zinc-100'
+                  }`}
+                >
+                  {agentState.latestAlert.title}
+                </span>
+              ) : agentState.enabled && agentState.activeAgents.length > 0 ? (
+                <span className="flex items-center gap-1 text-[10px] font-medium tabular-nums px-1.5 py-0.5 rounded-full bg-[#121216] border border-white/[0.10] text-zinc-200">
+                  <Bot className="w-2.5 h-2.5" />
+                  {agentState.activeAgents.reduce((s, a) => s + a.count, 0)}
+                </span>
+              ) : null}
               {timerActive && (<span className={`text-xs font-semibold tabular-nums ${timerState.running
                 ? timerState.mode === 'focus'
                   ? 'text-amber-400'
@@ -909,7 +951,7 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
               Drop to stash
             </div>
             <div className="text-[11px] text-white/45">
-              Save to Lunar Shelf or ask AI
+              Save to Nokturne Shelf or ask AI
             </div>
           </div>
         </motion.div>)}
@@ -929,7 +971,7 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
 
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-semibold tracking-tight text-white truncate max-w-[180px]">
-                  {media.active && media.title ? media.title : 'Lunar'}
+                  {media.active && media.title ? media.title : 'Nokturne'}
                 </div>
                 <div className="text-[11px] text-zinc-400 truncate max-w-[180px]">
                   {media.active && media.artist
@@ -940,7 +982,7 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
-              <motion.button whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.9 }} transition={BUTTON_SPRING} onClick={(e) => {
+              <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.96 }} transition={BUTTON_SPRING} onClick={(e) => {
                 e.stopPropagation();
                 playTick();
                 window.electronAPI?.controlMedia('prev');
@@ -949,21 +991,21 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
               </motion.button>
               <div className="relative flex items-center justify-center">
                 {playRippleKey > 0 && (<motion.span key={playRippleKey} initial={{ scale: 0.8, opacity: 0.55 }} animate={{ scale: 1.85, opacity: 0 }} transition={{ duration: 0.45, ease: 'easeOut' }} style={{ borderColor: 'var(--lunar-accent, #f4f4f5)' }} className="pointer-events-none absolute inset-0 rounded-full border-2" />)}
-                <motion.button whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.9 }} transition={BUTTON_SPRING} onClick={(e) => {
+                <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.96 }} transition={BUTTON_SPRING} onClick={(e) => {
                   e.stopPropagation();
                   handleOptimisticPlayPause();
                 }} className="relative p-1.5 rounded-full bg-white/10 hover:bg-white/15 text-white transition-colors" title={isPlaying ? 'Pause' : 'Play'}>
                   {isPlaying ? (<Pause className="w-3.5 h-3.5" />) : (<Play className="w-3.5 h-3.5" />)}
                 </motion.button>
               </div>
-              <motion.button whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.9 }} transition={BUTTON_SPRING} onClick={(e) => {
+              <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.96 }} transition={BUTTON_SPRING} onClick={(e) => {
                 e.stopPropagation();
                 playTick();
                 window.electronAPI?.controlMedia('next');
               }} className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/15 transition-colors" title="Next">
                 <SkipForward className="w-3.5 h-3.5" />
               </motion.button>
-              {hasLyrics && (<motion.button whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.9 }} transition={BUTTON_SPRING} onClick={(e) => {
+              {hasLyrics && (<motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.96 }} transition={BUTTON_SPRING} onClick={(e) => {
                 e.stopPropagation();
                 playTick();
                 setShowLyrics((v) => !v);
@@ -972,7 +1014,7 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
                 : 'text-zinc-400 hover:text-white hover:bg-white/15'}`} title="Synced Lyrics">
                 <Mic2 className="w-3.5 h-3.5" />
               </motion.button>)}
-              <motion.button whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.9 }} transition={BUTTON_SPRING} onClick={(e) => {
+              <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.96 }} transition={BUTTON_SPRING} onClick={(e) => {
                 e.stopPropagation();
                 openExpanded();
               }} className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/[0.08] transition-colors" title="Open Control Centre">
@@ -1029,8 +1071,8 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
             {scrubHoverPct !== null && duration > 0 && (<div style={{ left: `${scrubHoverPct * 100}%` }} className="pointer-events-none absolute -top-5 -translate-x-1/2 px-1.5 py-0.5 rounded bg-zinc-900 border border-white/10 text-[9px] font-medium tabular-nums text-white shadow">
               {formatTimer(Math.round(scrubHoverPct * duration))}
             </div>)}
-            <div className="h-[3px] group-hover:h-[6px] w-full rounded-full bg-white/10 overflow-hidden transition-all duration-150">
-              <div className="h-full rounded-full transition-all duration-150" style={{
+            <div className="h-[3px] group-hover:h-[6px] w-full rounded-full bg-white/10 overflow-hidden transition-[height] duration-150">
+              <div className="h-full rounded-full transition-[width] duration-150" style={{
                 width: `${progressPct}%`,
                 backgroundColor: 'var(--lunar-accent, #f4f4f5)',
               }} />
@@ -1042,7 +1084,7 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
               Instrumental
             </span>) : syncedLines.length > 0 ? (syncedLines.map((line, idx) => {
               const isActive = idx === activeLyricIdx;
-              return (<div key={`${line.timeMs}-${idx}`} ref={isActive ? activeLyricRef : undefined} style={isActive ? { color: 'var(--lunar-accent, #ffffff)' } : undefined} className={`text-xs transition-all duration-200 px-2 ${isActive
+              return (<div key={`${line.timeMs}-${idx}`} ref={isActive ? activeLyricRef : undefined} style={isActive ? { color: 'var(--lunar-accent, #ffffff)' } : undefined} className={`text-xs transition-[opacity,transform] duration-200 px-2 ${isActive
                 ? 'font-semibold scale-[1.03]'
                 : 'text-zinc-400 opacity-45'}`}>
                 {line.text}
@@ -1063,7 +1105,7 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
             <nav className="flex items-center gap-0.5">
               {TABS.map((tab) => {
                 const isActive = activeTab === tab.id;
-                return (<motion.button key={tab.id} whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.92 }} transition={BUTTON_SPRING} onClick={(e) => {
+                return (<motion.button key={tab.id} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.96 }} transition={BUTTON_SPRING} onClick={(e) => {
                   e.stopPropagation();
                   playTick();
                   selectTab(tab.id);
@@ -1075,14 +1117,14 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
             </nav>
 
             <div className="w-14 flex items-center justify-end gap-1">
-              <motion.button whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.9 }} transition={BUTTON_SPRING} onClick={(e) => {
+              <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.96 }} transition={BUTTON_SPRING} onClick={(e) => {
                 e.stopPropagation();
                 playTick();
                 window.electronAPI?.openCircleOverlay();
               }} title="Circle to Ask (Ctrl+Shift+A)" className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/[0.08] transition-colors">
                 <Scan className="w-3.5 h-3.5" />
               </motion.button>
-              <motion.button whileHover={{ scale: 1.08 }} whileTap={{ scale: 0.9 }} transition={BUTTON_SPRING} onClick={(e) => {
+              <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.96 }} transition={BUTTON_SPRING} onClick={(e) => {
                 e.stopPropagation();
                 playCollapse();
                 setIsHovered(false);
@@ -1096,7 +1138,7 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
           <AnimatePresence>
             {shelfFiles.length > 0 && (<motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="mb-2.5 flex items-center gap-2 overflow-x-auto lunar-scroll shrink-0">
               <AnimatePresence>
-                {shelfFiles.map((file) => (<motion.div key={file.id} layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.85 }} transition={{ type: 'spring', stiffness: 420, damping: 28 }} whileTap={{ scale: 0.92 }} className="bg-[#121216] border border-white/[0.08] hover:bg-white/[0.06] rounded-xl px-2.5 py-1.5 flex items-center gap-2 shrink-0 transition-colors">
+                {shelfFiles.map((file) => (<motion.div key={file.id} layout initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.92 }} transition={{ type: 'spring', bounce: 0, duration: 0.25 }} whileTap={{ scale: 0.96 }} className="bg-[#121216] border border-white/[0.08] hover:bg-white/[0.06] rounded-xl px-2.5 py-1.5 flex items-center gap-2 shrink-0 transition-colors">
                   <button draggable onDragStart={(e) => {
                     e.preventDefault();
                     window.electronAPI?.startShelfDrag(file.path);
@@ -1120,7 +1162,7 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
                       : `Analyze or open file: ${file.path}`;
                     setExternalPrompt({ id: Date.now(), text: snippet });
                     selectTab('island');
-                  }} title="Ask Lunar" className="p-1 rounded-full text-zinc-400 hover:text-white hover:bg-white/[0.08] transition-colors">
+                  }} title="Ask Nokturne" className="p-1 rounded-full text-zinc-400 hover:text-white hover:bg-white/[0.08] transition-colors">
                     <Sparkles className="w-3 h-3" />
                   </button>
 
@@ -1139,8 +1181,8 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
 
           <div className="flex-1 min-h-0 pt-1 overflow-hidden">
             <AnimatePresence mode="wait" custom={tabDirection}>
-              <motion.div key={activeTab} custom={tabDirection} variants={TAB_SLIDE_VARIANTS} initial="enter" animate="center" exit="exit" transition={{ duration: 0.16, ease: 'easeOut' }} className="w-full h-full">
-                {activeTab === 'island' && (<IslandTab media={media} circleCapture={circleCapture} onClearCapture={() => setCircleCapture(null)} isListening={isListening} isThinking={isThinking} onToggleVoice={toggleVoiceRecording} onBusyChange={setAiBusy} onOptimisticPlayPause={handleOptimisticPlayPause} externalPrompt={externalPrompt} />)}
+              <motion.div key={activeTab} custom={tabDirection} variants={TAB_SLIDE_VARIANTS} initial="enter" animate="center" exit="exit" transition={{ duration: 0.15, ease: [0.32, 0.72, 0, 1] }} className="w-full h-full">
+                {activeTab === 'island' && (<IslandTab media={media} circleCapture={circleCapture} onClearCapture={() => setCircleCapture(null)} isListening={isListening} isThinking={isThinking} onToggleVoice={toggleVoiceRecording} onBusyChange={setAiBusy} onOptimisticPlayPause={handleOptimisticPlayPause} externalPrompt={externalPrompt} agentState={agentState} />)}
                 {activeTab === 'today' && <TodayTab onCollapse={() => {
                   playCollapse();
                   setIsHovered(false);
@@ -1157,7 +1199,12 @@ export function DynamicIsland({ onMouseEnter, onMouseLeave }: DynamicIslandProps
                 {activeTab === 'apps' && <AppsTab />}
                 {activeTab === 'autostart' && <AutostartTab />}
                 {activeTab === 'wallpaper' && <WallpaperTab />}
-                {activeTab === 'settings' && <SettingsTab />}
+                {activeTab === 'settings' && <SettingsTab onCollapse={() => {
+                  playCollapse();
+                  setIsHovered(false);
+                  setMode('idle');
+                  onMouseLeave();
+                }} />}
               </motion.div>
             </AnimatePresence>
           </div>

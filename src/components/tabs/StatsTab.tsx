@@ -136,13 +136,10 @@ export function StatsTab() {
             <Wifi className="w-3.5 h-3.5 text-zinc-300" />
             Network
           </span>
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.06] text-zinc-300">
-            Live
-          </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 mt-1">
-          <div className="bg-white/[0.03] border border-white/[0.06] rounded-xl p-2.5">
+        <div className="grid grid-cols-2 gap-4 mt-1 pt-1 border-t border-white/[0.06]">
+          <div>
             <div className="flex items-center gap-1 text-[10px] text-zinc-400">
               <ArrowDown className="w-3 h-3 text-zinc-300" />
               Download
@@ -153,7 +150,7 @@ export function StatsTab() {
             </div>
           </div>
 
-          <div className="bg-white/[0.03] border border-white/[0.06] rounded-xl p-2.5">
+          <div>
             <div className="flex items-center gap-1 text-[10px] text-zinc-400">
               <ArrowUp className="w-3 h-3 text-zinc-400" />
               Upload
